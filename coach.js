@@ -439,6 +439,7 @@
   function riskOf(roleKey, res, game) {
     if (!res.merlinRank.length) return '';
     const top = res.merlinRank[0];
+    const pb = PLAYBOOK[roleKey];
     if (roleKey === 'merlin') {
       if (top.id === game.selfId) {
         return '⚠️ 从投票模式看，你目前是全场"最像梅林"的人（' + pct(top.p) + '）。如果这局输了，刺客大概率会点你——这一轮开始收敛，允许自己错一次。';
@@ -447,11 +448,17 @@
     }
     if (roleKey === 'percival') {
       const two = game.mySeen || [];
+      if (top.id === game.selfId) {
+        return '模型认为你自己的投票最"像梅林"（' + pct(top.p) + '）——说明你的掩护做得不错，刺客可能会点你而不是真梅林。继续保持对两人一视同仁。';
+      }
       if (two.indexOf(top.id) >= 0) return '模型认为 ' + top.name + ' 最像梅林，而他在你看到的两个人里——他很可能就是真梅林，别把他卖了。';
       return '模型认为 ' + top.name + ' 最像梅林，但他不在你看到的两个人里。可能你看到的那位今天打得很保守。';
     }
-    if (PLAYBOOK[roleKey].side === 'evil') {
+    if (pb.side === 'evil') {
       return '当前 "最像梅林" 的是 ' + top.name + '（' + pct(top.p) + '），这就是最后该刺的人。但也可能是他装得好。';
+    }
+    if (top.id === game.selfId) {
+      return '模型认为你自己的投票最"像梅林"（' + pct(top.p) + '）——你有点用力过猛了，下一轮故意错一票，别被刺客盯上。';
     }
     return '当前 "最像梅林" 的是 ' + top.name + '（' + pct(top.p) + '）。如果你是忠臣，可以在发言里替他分担一点火力。';
   }
