@@ -159,6 +159,7 @@
       { k: 'board', icon: '🎯', label: '对局' },
       { k: 'talk', icon: '🎤', label: '发言' },
       { k: 'analysis', icon: '📊', label: '分析' },
+      { k: 'guide', icon: '📖', label: '攻略' },
       { k: 'setting', icon: '⚙️', label: '设置' },
     ];
     return '<nav class="tabbar">' + tabs.map(function (t) {
@@ -536,11 +537,7 @@
       (c.risk ? '<div class="coach-risk">' + esc(c.risk) + '</div>' : '') +
       ((c.tips && c.tips.length) ? '<div class="coach-tips">' +
         c.tips.map(function (t) { return '<div class="talk-line">· ' + esc(t) + '</div>'; }).join('') + '</div>' : '') +
-      '<details class="coach-book"><summary>角色手册：该做 / 不该做 / 常用话术</summary>' +
-        '<div class="book-sec">该做</div>' + pb.dos.map(function (x) { return '<div class="talk-line">· ' + esc(x) + '</div>'; }).join('') +
-        '<div class="book-sec avoid">不该做</div>' + pb.donts.map(function (x) { return '<div class="talk-line">· ' + esc(x) + '</div>'; }).join('') +
-        '<div class="book-sec">常用话术</div>' + pb.lines.map(function (x) { return '<div class="talk-line">「' + esc(x) + '」</div>'; }).join('') +
-      '</details>' +
+      '<p class="hint" style="margin-top:10px">完整打法、该做/不该做/话术，看底部「攻略」页 →</p>' +
       '</section>';
 
     if (c.reads && c.reads.length) {
@@ -807,6 +804,56 @@
       '</section>';
   }
 
+  /* ================= 攻略页 ================= */
+
+  function renderGuide(g) {
+    var C = window.AvalonCoach;
+    if (!C) return '';
+    var pbAll = C.PLAYBOOK;
+    var myRole = (g.myRole && pbAll[g.myRole]) ? g.myRole : null;
+    var sel = ui.guideRole || myRole || 'merlin';
+    if (!pbAll[sel]) sel = 'merlin';
+    var pb = pbAll[sel];
+
+    function chips(list) {
+      return list.map(function (k) {
+        var on = (k === sel);
+        var mine = (k === myRole);
+        return '<button class="chip' + (on ? ' on' : '') + '" data-act="guide-role" data-k="' + k + '">' +
+          esc(pbAll[k].label) + (mine ? ' ·我' : '') + '</button>';
+      }).join('');
+    }
+
+    var html = '<section class="card">' +
+      '<h2 class="h2">角色手册</h2>' +
+      '<div class="chips small">' + chips(C.ROLE_LIST.good) + '</div>' +
+      '<div class="chips small" style="margin-top:6px">' + chips(C.ROLE_LIST.evil) + '</div>' +
+      '<p class="hint">带「·我」的是你这一把的身份。点任意角色可查看它的打法。</p>' +
+      '</section>';
+
+    html += '<section class="card coach-card">' +
+      '<div class="coach-head"><span class="coach-role ' + (pb.side === 'evil' ? 'evil' : 'good') + '">' + esc(pb.label) + '</span>' +
+        '<span class="coach-side">' + (pb.side === 'evil' ? '坏人阵营' : '好人阵营') + '</span></div>' +
+      '<div class="coach-line"><b>目标</b>' + esc(pb.goal) + '</div>' +
+      '<div class="coach-line"><b>你知道</b>' + esc(pb.info) + '</div>' +
+      '<div class="coach-core">' + esc(pb.core) + '</div>' +
+      '<div class="book-sec">该做</div>' +
+        pb.dos.map(function (x) { return '<div class="talk-line">· ' + esc(x) + '</div>'; }).join('') +
+      '<div class="book-sec avoid">不该做</div>' +
+        pb.donts.map(function (x) { return '<div class="talk-line">· ' + esc(x) + '</div>'; }).join('') +
+      '<div class="book-sec">常用话术</div>' +
+        pb.lines.map(function (x) { return '<div class="talk-line">「' + esc(x) + '」</div>'; }).join('') +
+      '</section>';
+
+    html += '<section class="card"><h2 class="h2">通用战术</h2>' +
+      C.GENERAL.map(function (sec) {
+        return '<div class="guide-sec">' + esc(sec.title) + '</div>' +
+          sec.lines.map(function (l) { return '<div class="talk-line">· ' + esc(l) + '</div>'; }).join('');
+      }).join('') + '</section>';
+
+    return html;
+  }
+
   /* ================= 设置页 ================= */
 
   function renderSetting(g) {
@@ -899,6 +946,7 @@
     if (ui.tab === 'board') body = renderBoard(g);
     else if (ui.tab === 'talk') body = renderTalk(g);
     else if (ui.tab === 'analysis') body = renderAnalysis(g);
+    else if (ui.tab === 'guide') body = renderGuide(g);
     else body = renderSetting(g);
 
     app.innerHTML = renderHeader(g) + '<main class="main">' + body + '</main>' +
@@ -1029,6 +1077,11 @@
     if (act === 'tab') {
       ui.tab = t.dataset.tab;
       ui.showPrompt = false;
+      render();
+      return;
+    }
+    if (act === 'guide-role') {
+      ui.guideRole = t.dataset.k;
       render();
       return;
     }

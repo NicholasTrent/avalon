@@ -482,3 +482,10 @@ b { font-weight: 600; }
 /* Netlify 免费版会在页面底部注入一个浮动徽标（position:fixed; z-index 最大），
    在手机上会盖住底部导航栏。我们的页面本身不用 iframe，这里统一隐藏。*/
 iframe { display: none !important; }
+
+/* 攻略页 */
+.guide-sec {
+  font-size: 13px; font-weight: 600; color: var(--gold);
+  margin: 14px 0 5px; padding-left: 8px; border-left: 3px solid rgba(227,185,85,0.5);
+}
+.guide-sec:first-child { margin-top: 2px; }

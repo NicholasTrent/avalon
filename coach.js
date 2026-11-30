@@ -402,35 +402,85 @@
   }
 
   /* ---- 发言建议 ---- */
+  /* ---- 发言建议：结合别人刚说的话 ---- */
   function speechAdvice(roleKey, sit, res, game) {
     const pb = PLAYBOOK[roleKey];
     const say = [];
     const avoid = [];
+    const me = game.selfId;
+    const round = res.nextMission.index;
+    const recent = (game.speeches || []).filter(s => (s.round || 1) >= round - 1);
 
-    if (sit.stance === 'must-win') {
-      say.push('先说结论：「这轮不能输，我建议上最稳的一队，X、Y 我不太敢带」。');
-    } else if (sit.stance === 'protect') {
-      say.push('先表态支持："我觉得这队可以过，先拿下这一分"——不要浪费优势轮。');
-    } else {
-      say.push(pb.lines[0]);
-    }
-    if (pb.lines[1]) say.push(pb.lines[1]);
-
-    if (roleKey === 'merlin') {
-      avoid.push('不要说"这队肯定有问题"，要换成"我觉得不太对，但说不上来"。');
-      if (res.merlinRank.length && res.merlinRank[0].id === game.selfId) {
-        avoid.push('模型认为你已经是"最像梅林"的人——这一轮最好故意错一次票，或者少说两句。');
+    /* 1. 有人踩我 */
+    const hitMe = recent.filter(s => s.kind === 'accuse' && (s.targets || []).indexOf(me) >= 0);
+    if (hitMe.length) {
+      const who = nameOf(game, hitMe[hitMe.length - 1].speaker);
+      if (pb.side === 'evil') {
+        say.push('回应 ' + who + '：「你觉得我哪轮有问题？说具体点，我改。」—— 别硬顶，顶得越凶越像。');
+      } else if (roleKey === 'merlin') {
+        say.push('回应 ' + who + '：「你可以怀疑我，但这轮上谁更重要。」—— 把话题带走，千万别急着自证。');
+      } else {
+        say.push('回应 ' + who + '：「你说我，那你说说我这票哪里不对？」—— 把举证责任推回去，顺便看谁跟着踩你。');
       }
     }
-    if (roleKey === 'percival') {
-      avoid.push('不要对两个人中的任何一个说"我信你"。');
+
+    /* 2. 有人保我 */
+    const saveMe = recent.filter(s => s.kind === 'defend' && (s.targets || []).indexOf(me) >= 0);
+    if (saveMe.length) {
+      avoid.push('有人保你（' + saveMe.map(x => nameOf(game, x.speaker)).join('、') +
+        '）时别立刻热络回应——你们会被绑成一对。点头带过就行。');
     }
-    if (roleKey === 'loyal') {
-      say.push('可以主动接锅："这轮如果错了算我的，下轮我改"。');
+
+    /* 3. 有人跳身份 */
+    recent.filter(s => s.kind === 'claim' && s.claim).forEach(c => {
+      const who = nameOf(game, c.speaker);
+      if (c.claim === 'merlin') {
+        if (roleKey === 'merlin') say.push(who + ' 跳梅林了。你是真梅林——别拆穿，先看他怎么带队；他可能在替你挡刀，也可能是坏人在钓。');
+        else if (roleKey === 'percival') say.push(who + ' 跳梅林。他在你看到的两个人里吗？在 → 很可能在演；不在 → 可能是忠臣在替你挡。');
+        else if (pb.side === 'evil') say.push(who + ' 跳梅林——正好，跟着质疑他，但别做第一个开火的。');
+        else say.push(who + ' 跳梅林：可能是真的，也可能在钓。你先别表态，看他的下一票。');
+      } else if (c.claim === 'percival') {
+        say.push(who + ' 说自己是派西维尔——注意他保了谁，那大概率就是他眼里的"梅林"。');
+      }
+    });
+
+    /* 4. 别人对"我最大的怀疑对象"做了什么 */
+    const top = res.evilRank.filter(e => e.id !== me)[0];
+    if (top) {
+      const accusedTop = recent.filter(s => s.kind === 'accuse' && (s.targets || []).indexOf(top.id) >= 0);
+      const defendedTop = recent.filter(s => s.kind === 'defend' && (s.targets || []).indexOf(top.id) >= 0);
+      if (accusedTop.length) {
+        say.push('已经有人在踩 ' + top.name + '（' + nameOf(game, accusedTop[0].speaker) +
+          '）——你可以补一句顺势的，但别抢第一个，别让人看出"这是你的意思"。');
+      }
+      if (defendedTop.length) {
+        say.push('记一笔：' + defendedTop.map(x => nameOf(game, x.speaker)).join('、') +
+          ' 在保 ' + top.name + '（当前最可疑的人），他们可能是一伙的。');
+      }
     }
-    if (PLAYBOOK[roleKey].side === 'evil') {
-      avoid.push('不要连续两轮投出"完美正确"的票，太干净反而显眼。');
+
+    /* 5. 本轮还没人说话 */
+    if (!recent.length) {
+      say.push('这轮还没人开口，你可以先起个头：「我先说个感觉，X 上一轮的票有点急，但证据不足，我先记着。」——定调比给结论安全。');
     }
+
+    /* 6. 局势基调 */
+    if (sit.stance === 'must-win') {
+      say.push('直接说：「这轮不能输，我建议上最稳的一队，X、Y 我不敢带。」');
+    } else if (sit.stance === 'protect') {
+      say.push('先表态：「我觉得这队可以过，先把这一分拿下」——别在优势轮浪费机会。');
+    }
+
+    /* 7. 角色红线 */
+    if (roleKey === 'merlin') {
+      avoid.push('不要说"这队肯定有问题"，换成"我觉得不太对，但说不上来"。');
+      if (res.merlinRank.length && res.merlinRank[0].id === me) {
+        avoid.push('模型认为你已经是"最像梅林"的人——这一轮最好故意错一次票，或少说两句。');
+      }
+    }
+    if (roleKey === 'percival') avoid.push('不要对两个人中的任何一个说"我信你"。');
+    if (roleKey === 'loyal') avoid.push('别把所有判断都说完——留一半给梅林说。');
+    if (pb.side === 'evil') avoid.push('不要连续两轮投出"完美正确"的票，太干净反而显眼。');
 
     return { say, avoid };
   }
@@ -542,5 +592,61 @@
     };
   }
 
-  return { PLAYBOOK, build, computeDuos, computeConflicts };
+  /* ==================== 通用战术 ==================== */
+
+  const GENERAL = [
+    {
+      title: '一条发言只说一件事',
+      lines: [
+        '好发言的结构：①我信谁 ②我踩谁 ③我这票为什么 ④下轮我想带谁 —— 一次别全说，留一半下轮用。',
+        '说完一定要给一个"可验证的理由"（某张票、某次保人、某轮反常），没有理由的结论在老手眼里等于没信息。',
+      ],
+    },
+    {
+      title: '带队的三种打法',
+      lines: [
+        '稳队：上干净概率最高的几个人，目标是把任务过了。好人领先时优先用。',
+        '试探队：故意带一个高度可疑的人，看他会不会失败、看谁会力保他。信息不足且输得起时用。',
+        '反向队：专门带"大家都反对"的人，逼反对者暴露动机。风险最高，一般第 3 轮后才考虑。',
+      ],
+    },
+    {
+      title: '第一轮怎么开口',
+      lines: [
+        '保守型：「我先说个感觉，X 刚才那票有点急，但证据不足，我先记着。」',
+        '进攻型：「我不太想带 X，他上一轮的票和他说的话对不上。」',
+        '观察型：「我这轮没什么信息，先跟着最稳的一队走。」',
+      ],
+    },
+    {
+      title: '什么时候该认错',
+      lines: [
+        '你投错的票被指出来时，主动认：「这票我确实投错了。」死不认账比投错更可疑。',
+        '但别连着认两次——连续认错的人会被当成"心里没底的好人"或者"在演的坏人"。',
+      ],
+    },
+    {
+      title: '读票的三条铁律',
+      lines: [
+        '① 谁给"有自己人"的队伍投赞成，谁就可疑。',
+        '② 谁在关键轮次"消失"（不表态、不投票），谁就在躲。',
+        '③ 两个人的票型长期高度一致 → 要么都在好人阵营互相认同，要么就是一伙的。反正要盯住。',
+      ],
+    },
+    {
+      title: '被冤枉了怎么办',
+      lines: [
+        '先问回去："你说我，具体是哪一票？"——让对方举证，别自己先解释一堆。',
+        '别拉人下水（"那 X 不也投了吗"），这会让帮你的人也难做。',
+        '如果确实说不清，就换战场："行，这轮先不带我，但下一轮我要带谁。"',
+      ],
+    },
+  ];
+
+  const ROLE_LIST = {
+    good: ['merlin', 'percival', 'loyal', 'sorcererGood', 'lancelotBlue'],
+    evil: ['morgana', 'assassin', 'mordred', 'oberon', 'minion', 'sorcererEvil', 'lancelotRed'],
+  };
+
+  return { PLAYBOOK, GENERAL, ROLE_LIST, build, computeDuos, computeConflicts };
 });
