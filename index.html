@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080c16" />
+  <meta name="description" content="阿瓦隆（Avalon）局内分析工具：记录队伍、票型与发言，自动推算每个人的坏人概率并给出上车建议。" />
+
+  <!-- iOS 全屏 / 主屏幕 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="阿瓦隆分析" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <title>阿瓦隆 · 分析台</title>
+
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <noscript>
+    <div style="padding:24px;color:#e9eefb;font-family:-apple-system,sans-serif">
+      这个工具需要开启 JavaScript 才能使用。
+    </div>
+  </noscript>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
