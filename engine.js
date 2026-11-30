@@ -350,7 +350,14 @@
       if (maskOf[pid]) claimList.push({ mask: maskOf[pid], claim: c.claim });
     }
 
-    const selfMask = (opts.selfKnownGood && game.selfId && maskOf[game.selfId]) ? maskOf[game.selfId] : 0;
+    const selfMask = (game.selfId && maskOf[game.selfId]) ? maskOf[game.selfId] : 0;
+
+    /* ---- 我的身份与视野（玩家自己知道的信息，作为硬约束） ---- */
+    const myRole = (game.myRole && ROLES[game.myRole]) ? game.myRole : null;
+    const mySide = myRole ? ROLES[myRole].side : null;
+    const seenMask = (game.mySeen || []).reduce((a, id) => a | (maskOf[id] || 0), 0);
+    const teamMask = (game.myTeam || []).reduce((a, id) => a | (maskOf[id] || 0), 0);
+    const mordredInPlay = (roles.mordred || 0) > 0;
 
     /* ---- 世界枚举 ---- */
     // 两个降维开关：
@@ -442,9 +449,27 @@
       const nClaim = claimList.length;
 
       for (const evil0 of usedEvilMasks) {
-        if (selfMask && (evil0 & selfMask)) continue;
+        // 我的立场：好人必不在坏人集合，坏人必在
+        if (mySide === 'evil') {
+          if (selfMask && !(evil0 & selfMask)) continue;
+        } else if (selfMask) {
+          if (evil0 & selfMask) continue;
+        }
 
-        // 派西维尔视野：两人中恰好一坏
+        // 梅林：看到的都是坏人；莫德雷德在局时，看不到的人里恰好一个
+        if (myRole === 'merlin' && seenMask) {
+          if ((evil0 & seenMask) !== seenMask) continue;
+          const rest = evil0 & ~seenMask;
+          if (mordredInPlay) { if (popcount(rest) !== 1) continue; }
+          else { if (rest !== 0) continue; }
+        }
+
+        // 坏人认识队友（奥伯伦除外）
+        if (mySide === 'evil' && teamMask) {
+          if ((evil0 & teamMask) !== teamMask) continue;
+        }
+
+        // 派西维尔：两人中恰好一坏
         let ok = true;
         for (const v of percViews) {
           const k = ((v.a & evil0) ? 1 : 0) + ((v.b & evil0) ? 1 : 0);
@@ -460,6 +485,11 @@
         for (const red of redOpts) {
           for (const blue of blueOpts) {
             if (usePair && red === blue) continue;
+            if (selfMask && (red === selfMask || blue === selfMask)) {
+              if (myRole === 'lancelotRed') { if (red !== selfMask) continue; }
+              else if (myRole === 'lancelotBlue') { if (blue !== selfMask) continue; }
+              else continue;   // 我不是兰斯洛特，就不可能是
+            }
             const evilAfter = usePair ? ((evil0 & ~red) | blue) : evil0;
 
             const goodSorcOpts = (useSorc && hasGoodSorc) ? goodBits : [0];
@@ -468,8 +498,19 @@
             for (let gi = 0; gi < goodSorcOpts.length; gi++) {
               const gs = goodSorcOpts[gi];
               if (gs !== 0 && gs === blue) continue;
+              // 我已经有别的角色了，就不可能是术士；反之如果我就是好术士，只能是我
+              if (gs !== 0 && selfMask) {
+                if (myRole === 'sorcererGood') { if (gs !== selfMask) continue; }
+                else if (gs === selfMask) continue;
+              }
               for (let ei = 0; ei < evilSorcOpts.length; ei++) {
                 const es = evilSorcOpts[ei];
+                if (es !== 0 && selfMask) {
+                  if (myRole === 'sorcererEvil') { if (es !== selfMask) continue; }
+                  else if (es === selfMask) continue;
+                }
+                // 梅林看到的人以外只剩一个坏人 —— 那必然是莫德雷德，不可能是术士
+                if (es !== 0 && myRole === 'merlin' && mordredInPlay && seenMask && !(es & seenMask)) continue;
 
                 let base = 0, forcedLf = null, forcedW = 0, wSum = 0, bad = false, indep = 0, sumExpD = 0;
 
@@ -860,6 +901,7 @@
       ok: true,
       n, evilCount, roles, sorcSide, hasGoodSorc, hasEvilSorc, hasSwap, swapRound,
       sideCounts: sc,
+      myRole, mySide, mordredInPlay,
       sorcActivity: qUsed,
       confidence, advice,
       mode: { sampled },

@@ -16,7 +16,7 @@
     toast: null,
     toastTimer: null,
     speech: { kind: 'accuse', speaker: null, targets: [], claim: '', text: '' },
-    setup: { count: 7, names: [], selfId: null },
+    setup: { count: 7, names: [], selfId: null, myRole: null, mySeen: [], myTeam: [] },
     showPrompt: false,
     promptText: '',
   };
@@ -81,8 +81,10 @@
   var _cacheKey = null, _cacheRes = null;
   function analyzeCached(g) {
     var key;
-    try { key = JSON.stringify([g.selfId, g.evilCount, g.missions, g.speeches, g.players]); }
-    catch (e) { key = String(Date.now()); }
+    try {
+      key = JSON.stringify([g.selfId, g.roles, g.lancelotSwapRound, g.sorcUses,
+        g.myRole, g.mySeen, g.myTeam, g.missions, g.speeches, g.players]);
+    } catch (e) { key = String(Date.now()); }
     if (key === _cacheKey && _cacheRes) return _cacheRes;
     _cacheKey = key;
     _cacheRes = E.analyze(g, { selfKnownGood: !!g.selfId });
@@ -203,16 +205,59 @@
       '</div>';
   }
 
+  /* ---- 角色与视野 ---- */
+  function roleOptionsHtml(current) {
+    var opts = '<option value="">我拿到的角色…</option>';
+    opts += '<optgroup label="好人">';
+    ['merlin', 'percival', 'loyal', 'sorcererGood'].forEach(function (k) {
+      opts += '<option value="' + k + '"' + (current === k ? ' selected' : '') + '>' + E.ROLES[k].label + '</option>';
+    });
+    opts += '</optgroup><optgroup label="坏人">';
+    ['morgana', 'assassin', 'mordred', 'oberon', 'minion', 'sorcererEvil'].forEach(function (k) {
+      opts += '<option value="' + k + '"' + (current === k ? ' selected' : '') + '>' + E.ROLES[k].label + '</option>';
+    });
+    opts += '</optgroup><optgroup label="兰斯洛特">';
+    ['lancelotBlue', 'lancelotRed'].forEach(function (k) {
+      opts += '<option value="' + k + '"' + (current === k ? ' selected' : '') + '>' + E.ROLES[k].label + '</option>';
+    });
+    opts += '</optgroup>';
+    return opts;
+  }
+
+  function visionEditorHtml(role, seen, team, prefix, players, selfId) {
+    if (!role || !E.ROLES[role]) return '';
+    var isEvil = E.ROLES[role].side === 'evil';
+    var needTwo = (role === 'percival');
+    var needTeam = isEvil && role !== 'oberon';
+    if (!isEvil && role !== 'merlin' && !needTwo) return '';
+
+    var arr = needTeam ? team : seen;
+    var act = needTeam ? (prefix + '-team') : (prefix + '-seen');
+    var label = needTwo ? '你看到的两个人（选 2 个）'
+      : (needTeam ? '你认识的队友（奥伯伦除外）' : '你看到的坏人（可多选）');
+
+    var chips = players.filter(function (p) { return p.id !== selfId; }).map(function (p) {
+      var on = arr.indexOf(p.id) >= 0;
+      return '<button class="chip' + (on ? ' on' : '') + '" data-act="' + act + '" data-id="' + p.id + '">' + esc(p.name) + '</button>';
+    }).join('');
+
+    return '<h2 class="h2 mt">' + label + '</h2><div class="chips small">' + chips + '</div>' +
+      '<p class="hint">' + (needTwo ? '正好选 2 个。' : '记不清可以先留空，之后在设置里补。') +
+      ' 这一栏会当成硬信息用，能明显提升准确度。</p>';
+  }
+
   function renderSetup() {
     var s = ui.setup;
     if (!s.roleOpts) s.roleOpts = { sorcGood: false, sorcEvil: false, lancelot: false };
 
     var seats = '';
+    var listForVision = [];
     for (var i = 0; i < s.count; i++) {
       seats += '<div class="seat">' +
         '<span class="seat-no">' + (i + 1) + '</span>' +
         '<input class="seat-input" data-act="setup-name" data-i="' + i + '" value="' + esc(s.names[i] || '') + '" placeholder="玩家' + (i + 1) + '" maxlength="8" />' +
         '</div>';
+      listForVision.push({ id: 'p' + (i + 1), name: s.names[i] || ('玩家' + (i + 1)) });
     }
 
     var selfOpts = '<option value="">不指定（旁观/上帝视角）</option>';
@@ -253,6 +298,10 @@
         '<div class="seats">' + seats + '</div>' +
         '<h2 class="h2 mt">我是谁</h2>' +
         '<select class="select" data-act="setup-self">' + selfOpts + '</select>' +
+        '<h2 class="h2 mt">我拿到的角色</h2>' +
+        '<select class="select" data-act="setup-role">' + roleOptionsHtml(s.myRole) + '</select>' +
+        (s.myRole && !s.selfId ? '<p class="warn">先在上面选一下你坐哪个位置，角色约束才能生效。</p>' : '') +
+        visionEditorHtml(s.myRole, s.mySeen, s.myTeam, 'setup', listForVision, s.selfId) +
         '<p class="hint">指定自己后，引擎会把「你一定是好人」当作铁律，准确度会更高。若你是上帝视角，可以不指定。</p>' +
         '<button class="btn primary lg" data-act="start">开始记录</button>' +
       '</section>' +
@@ -453,6 +502,75 @@
 
   /* ================= 分析页 ================= */
 
+  function renderCoach(g, res) {
+    var C = window.AvalonCoach;
+    if (!C) return '';
+    var c = C.build(g, res);
+    if (!c.ok) return '';
+
+    if (!c.hasRole) {
+      return '<section class="card coach-card"><h2 class="h2">教练</h2>' +
+        '<p class="hint">' + esc(c.tip) + '</p></section>';
+    }
+
+    var pb = c.role, sit = c.situation;
+    var html = '<section class="card coach-card">' +
+      '<div class="coach-head"><span class="coach-role ' + (pb.side === 'evil' ? 'evil' : 'good') + '">' + esc(pb.label) + '</span>' +
+        '<span class="coach-side">' + (pb.side === 'evil' ? '坏人阵营' : '好人阵营') + '</span></div>' +
+      '<div class="coach-line"><b>目标</b>' + esc(pb.goal) + '</div>' +
+      '<div class="coach-line"><b>你知道</b>' + esc(pb.info) + '</div>' +
+      '<div class="coach-core">' + esc(pb.core) + '</div>' +
+      '<div class="coach-sec">这一轮 · 第 ' + sit.round + ' 轮，需 ' + sit.size + ' 人，失败 ' + sit.needFails + ' 张判负</div>' +
+      '<div class="coach-line">' + esc(sit.headline) + '</div>' +
+      '<div class="coach-vote"><b>投票</b><div>' + esc(c.vote.rec) + '</div>' +
+        '<div class="coach-why">' + esc(c.vote.why) + '</div></div>' +
+      (c.team ? '<div class="coach-vote"><b>推荐上车</b><div>' +
+        c.team.ids.map(function (id) { return '<span class="mini-chip">' + esc(nameOf(g, id)) + '</span>'; }).join('') +
+        '</div><div class="coach-why">' + esc(c.team.why) + '</div></div>' : '') +
+      (c.teamDanger ? '<p class="warn">' + esc(c.teamDanger) + '</p>' : '') +
+      '<div class="coach-talk"><div class="talk-title">这样说</div>' +
+        c.speech.say.map(function (s) { return '<div class="talk-line">· ' + esc(s) + '</div>'; }).join('') +
+        (c.speech.avoid.length ? '<div class="talk-title avoid">别说</div>' +
+          c.speech.avoid.map(function (s) { return '<div class="talk-line">· ' + esc(s) + '</div>'; }).join('') : '') +
+      '</div>' +
+      (c.risk ? '<div class="coach-risk">' + esc(c.risk) + '</div>' : '') +
+      ((c.tips && c.tips.length) ? '<div class="coach-tips">' +
+        c.tips.map(function (t) { return '<div class="talk-line">· ' + esc(t) + '</div>'; }).join('') + '</div>' : '') +
+      '<details class="coach-book"><summary>角色手册：该做 / 不该做 / 常用话术</summary>' +
+        '<div class="book-sec">该做</div>' + pb.dos.map(function (x) { return '<div class="talk-line">· ' + esc(x) + '</div>'; }).join('') +
+        '<div class="book-sec avoid">不该做</div>' + pb.donts.map(function (x) { return '<div class="talk-line">· ' + esc(x) + '</div>'; }).join('') +
+        '<div class="book-sec">常用话术</div>' + pb.lines.map(function (x) { return '<div class="talk-line">「' + esc(x) + '」</div>'; }).join('') +
+      '</details>' +
+      '</section>';
+
+    if (c.reads && c.reads.length) {
+      html += '<section class="card"><h2 class="h2">读牌</h2>' +
+        c.reads.map(function (r) {
+          return '<div class="read-row"><span class="read-name">' + esc(r.name) + '</span>' +
+            '<span class="read-p">' + pct(r.p) + '</span>' +
+            '<span class="read-tags">' + r.tags.map(function (t) { return '<span class="tag-mini">' + esc(t) + '</span>'; }).join('') + '</span></div>';
+        }).join('') + '</section>';
+    }
+
+    if ((c.duos && c.duos.length) || (c.conflicts && c.conflicts.length)) {
+      html += '<section class="card"><h2 class="h2">抱团与矛盾</h2>';
+      if (c.duos && c.duos.length) {
+        html += c.duos.map(function (d) {
+          return '<div class="duo-row">· ' + esc(nameOf(g, d.a)) + ' 和 ' + esc(nameOf(g, d.b)) +
+            ' 票型一致率 ' + pct(d.rate) + '（共 ' + d.shared + ' 票）</div>';
+        }).join('');
+      }
+      if (c.conflicts && c.conflicts.length) {
+        html += c.conflicts.slice(0, 4).map(function (x) {
+          return '<div class="conflict-row">! ' + esc(x.text) + '</div>';
+        }).join('');
+      }
+      html += '<p class="hint">票型一致率高 = 可能在抱团；说了坏又投赞成 = 言行不一致，两者都可疑。</p></section>';
+    }
+
+    return html;
+  }
+
   function renderAnalysis(g) {
     var res = analyzeCached(g);
     if (!res.ok) {
@@ -460,6 +578,9 @@
     }
 
     var html = '';
+
+    // 教练（最重要，放最上面）
+    html += renderCoach(g, res);
 
     // 概览
     var confLabel = { low: '低', mid: '中', high: '高' }[res.confidence] || '低';
@@ -743,7 +864,10 @@
       '<section class="card">' +
         '<h2 class="h2">我是谁</h2>' +
         '<select class="select" data-act="set-self">' + selfOpts + '</select>' +
-        '<p class="hint">选上自己，引擎会直接排除你是坏人（你是术士/兰斯洛特时照常选，它会自己处理）。</p>' +
+        '<h2 class="h2 mt">我拿到的角色</h2>' +
+        '<select class="select" data-act="set-role">' + roleOptionsHtml(g.myRole || '') + '</select>' +
+        visionEditorHtml(g.myRole, g.mySeen || [], g.myTeam || [], 'set', g.players, g.selfId) +
+        '<p class="hint">填上角色和视野，分析页最上面的「教练」才能给出这一把的具体打法。</p>' +
       '</section>' +
       '<section class="card">' +
         '<h2 class="h2">数据</h2>' +
@@ -854,7 +978,23 @@
     if (act === 'setup-sorcg') { ui.setup.roleOpts.sorcGood = !ui.setup.roleOpts.sorcGood; render(); return; }
     if (act === 'setup-sorce') { ui.setup.roleOpts.sorcEvil = !ui.setup.roleOpts.sorcEvil; render(); return; }
     if (act === 'setup-lancelot') { ui.setup.roleOpts.lancelot = !ui.setup.roleOpts.lancelot; render(); return; }
+    if (act === 'setup-seen' || act === 'setup-team') {
+      var arrS = act === 'setup-team' ? ui.setup.myTeam : ui.setup.mySeen;
+      var idS = t.dataset.id;
+      var iS = arrS.indexOf(idS);
+      if (iS >= 0) arrS.splice(iS, 1);
+      else {
+        if (ui.setup.myRole === 'percival' && arrS.length >= 2) arrS.shift();
+        arrS.push(idS);
+      }
+      render();
+      return;
+    }
     if (act === 'start') {
+      if (ui.setup.myRole && !ui.setup.selfId) { toast('先在「我是谁」里选上你的位置'); return; }
+      if (ui.setup.myRole === 'percival' && ui.setup.mySeen.length && ui.setup.mySeen.length !== 2) {
+        toast('派西维尔要正好选 2 个人'); return;
+      }
       var names = [];
       for (var i = 0; i < ui.setup.count; i++) {
         var nm = (ui.setup.names[i] || '').trim();
@@ -862,6 +1002,11 @@
       }
       var ng = E.defaultGame(ui.setup.count, names, ui.setup.roleOpts);
       ng.selfId = ui.setup.selfId || null;
+      if (ui.setup.myRole) {
+        ng.myRole = ui.setup.myRole;
+        ng.mySeen = ui.setup.mySeen.slice();
+        ng.myTeam = ui.setup.myTeam.slice();
+      }
       ng.name = '对局 ' + new Date().toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       store.games.unshift(ng);
       store.activeId = ng.id;
@@ -1023,7 +1168,6 @@
     }
     if (act === 'copy-prompt') { copyText(ui.promptText || ''); return; }
 
-    // ---- 设置 ----
     if (act === 'set-sorcg' || act === 'set-sorce' || act === 'set-lancelot') {
       var ro = roleOptsOf(g);
       if (act === 'set-sorcg') ro.sorcGood = !ro.sorcGood;
@@ -1035,6 +1179,17 @@
       render();
       toast('角色配置已更新');
       return;
+    }
+    if (act === 'set-seen' || act === 'set-team') {
+      var arrG = act === 'set-team' ? (g.myTeam = g.myTeam || []) : (g.mySeen = g.mySeen || []);
+      var idG = t.dataset.id;
+      var iG = arrG.indexOf(idG);
+      if (iG >= 0) arrG.splice(iG, 1);
+      else {
+        if (g.myRole === 'percival' && arrG.length >= 2) arrG.shift();
+        arrG.push(idG);
+      }
+      saveStore(); render(); return;
     }
     if (act === 'export') {
       var blob = new Blob([JSON.stringify(g, null, 2)], { type: 'application/json' });
@@ -1115,7 +1270,20 @@
     if (!t.dataset || !t.dataset.act) return;
     var act = t.dataset.act;
     var g = currentGame();
-    if (act === 'setup-self') { ui.setup.selfId = t.value || null; return; }
+    if (act === 'setup-self') { ui.setup.selfId = t.value || null; render(); return; }
+    if (act === 'setup-role') {
+      ui.setup.myRole = t.value || null;
+      ui.setup.mySeen = [];
+      ui.setup.myTeam = [];
+      render();
+      return;
+    }
+    if (act === 'set-role') {
+      if (!g) return;
+      g.myRole = t.value || null;
+      g.mySeen = []; g.myTeam = [];
+      saveStore(); render(); return;
+    }
     if (act === 'sp-claim') {
       ui.speech.claim = t.value;
       ui.speech.targets = [];

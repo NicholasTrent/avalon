@@ -3,12 +3,13 @@
  * 策略：导航请求「网络优先」；静态资源「先用缓存，后台同时拉新版」（stale-while-revalidate）。
  * 发布新版本时请把 VERSION 加一，这样旧缓存会被自动清掉。
  */
-const VERSION = 'avalon-v4';
+const VERSION = 'avalon-v5';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './engine.js',
+  './coach.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon.svg',

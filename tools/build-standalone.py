@@ -51,11 +51,13 @@ def main():
 
     # 4. 内联脚本（单文件版没有同目录的 sw.js，关掉注册）
     engine = read("engine.js")
+    coach = read("coach.js")
     app = read("app.js").replace(
         "if ('serviceWorker' in navigator && window.isSecureContext) {",
         "if (false) {",
     )
     html = html.replace('<script src="engine.js"></script>', "<script>\n%s\n</script>" % engine)
+    html = html.replace('<script src="coach.js"></script>', "<script>\n%s\n</script>" % coach)
     html = html.replace('<script src="app.js"></script>', "<script>\n%s\n</script>" % app)
 
     os.makedirs(DIST, exist_ok=True)

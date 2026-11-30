@@ -373,6 +373,52 @@ b { font-weight: 600; }
 .text-evil { color: #ff9aa1; }
 .text-good { color: #7ff0c4; }
 
+/* ---------- 教练 ---------- */
+.coach-card {
+  border-color: rgba(227, 185, 85, 0.45);
+  background: linear-gradient(180deg, rgba(42, 34, 16, 0.55), rgba(20, 26, 42, 0.9));
+}
+.coach-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.coach-role {
+  font-size: 15px; font-weight: 700; padding: 3px 12px; border-radius: 999px;
+}
+.coach-role.good { background: rgba(74, 158, 255, 0.16); color: #a8cfff; border: 1px solid rgba(74, 158, 255, 0.4); }
+.coach-role.evil { background: rgba(255, 95, 109, 0.16); color: #ff9aa1; border: 1px solid rgba(255, 95, 109, 0.4); }
+.coach-side { font-size: 11.5px; color: var(--muted); }
+.coach-line { font-size: 13px; color: #c3cee4; line-height: 1.65; margin: 3px 0; }
+.coach-line b { color: var(--gold); font-weight: 600; margin-right: 6px; }
+.coach-core {
+  margin: 10px 0; padding: 9px 11px; border-radius: 10px;
+  background: rgba(227, 185, 85, 0.09); border-left: 3px solid var(--gold);
+  font-size: 13px; color: #f0dfae; line-height: 1.6;
+}
+.coach-sec {
+  margin: 14px 0 6px; font-size: 11.5px; color: var(--muted);
+  letter-spacing: 0.5px; border-top: 1px solid var(--line); padding-top: 10px;
+}
+.coach-vote { font-size: 13px; color: #dbe4f5; margin: 8px 0; line-height: 1.6; }
+.coach-vote b { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; font-weight: 500; }
+.coach-why { font-size: 12px; color: #8b99b5; margin-top: 4px; line-height: 1.55; }
+.coach-talk { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.talk-title { font-size: 11.5px; color: #7ff0c4; margin-bottom: 4px; }
+.talk-title.avoid { color: #ff9aa1; margin-top: 8px; }
+.talk-line { font-size: 12.5px; color: #b9c6de; line-height: 1.6; }
+.coach-risk {
+  margin-top: 12px; padding: 9px 11px; border-radius: 10px;
+  background: rgba(255, 95, 109, 0.08); border: 1px solid rgba(255, 95, 109, 0.28);
+  font-size: 12.5px; color: #ffb8bd; line-height: 1.6;
+}
+.read-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; flex-wrap: wrap; }
+.read-name { width: 62px; flex: none; font-size: 13.5px; font-weight: 600; }
+.read-p { width: 42px; flex: none; font-size: 12.5px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.read-tags { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.tag-mini {
+  font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(255,255,255,0.05); border: 1px solid var(--line); color: #93a2bd;
+}
+.duo-row { font-size: 12.5px; color: #b9c6de; padding: 3px 0; }
+.conflict-row { font-size: 12.5px; color: #ffce5c; padding: 3px 0; }
+
 .worlds { display: grid; gap: 7px; }.world { display: flex; align-items: center; gap: 9px; font-size: 13.5px; }
 .world-i { color: #56627c; flex: none; }
 .world-names { flex: 1; }
@@ -434,6 +480,23 @@ b { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* 角色手册折叠 */
+.coach-book { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.coach-book summary {
+  font-size: 12px; color: var(--muted); cursor: pointer; list-style: none;
+  padding: 4px 0;
+}
+.coach-book summary::-webkit-details-marker { display: none; }
+.coach-book summary::before { content: '▸ '; color: var(--gold); }
+.coach-book[open] summary::before { content: '▾ '; }
+.book-sec { font-size: 11.5px; color: #7ff0c4; margin: 8px 0 3px; }
+.book-sec.avoid { color: #ff9aa1; }
+.coach-tips {
+  margin-top: 10px; padding: 9px 11px; border-radius: 10px;
+  background: rgba(74,158,255,0.07); border: 1px solid rgba(74,158,255,0.22);
+}
+.coach-tips .talk-line { color: #b9d4f5; }
 
 </style>
 </head>
@@ -799,7 +862,14 @@ b { font-weight: 600; }
       if (maskOf[pid]) claimList.push({ mask: maskOf[pid], claim: c.claim });
     }
 
-    const selfMask = (opts.selfKnownGood && game.selfId && maskOf[game.selfId]) ? maskOf[game.selfId] : 0;
+    const selfMask = (game.selfId && maskOf[game.selfId]) ? maskOf[game.selfId] : 0;
+
+    /* ---- 我的身份与视野（玩家自己知道的信息，作为硬约束） ---- */
+    const myRole = (game.myRole && ROLES[game.myRole]) ? game.myRole : null;
+    const mySide = myRole ? ROLES[myRole].side : null;
+    const seenMask = (game.mySeen || []).reduce((a, id) => a | (maskOf[id] || 0), 0);
+    const teamMask = (game.myTeam || []).reduce((a, id) => a | (maskOf[id] || 0), 0);
+    const mordredInPlay = (roles.mordred || 0) > 0;
 
     /* ---- 世界枚举 ---- */
     // 两个降维开关：
@@ -891,9 +961,27 @@ b { font-weight: 600; }
       const nClaim = claimList.length;
 
       for (const evil0 of usedEvilMasks) {
-        if (selfMask && (evil0 & selfMask)) continue;
+        // 我的立场：好人必不在坏人集合，坏人必在
+        if (mySide === 'evil') {
+          if (selfMask && !(evil0 & selfMask)) continue;
+        } else if (selfMask) {
+          if (evil0 & selfMask) continue;
+        }
 
-        // 派西维尔视野：两人中恰好一坏
+        // 梅林：看到的都是坏人；莫德雷德在局时，看不到的人里恰好一个
+        if (myRole === 'merlin' && seenMask) {
+          if ((evil0 & seenMask) !== seenMask) continue;
+          const rest = evil0 & ~seenMask;
+          if (mordredInPlay) { if (popcount(rest) !== 1) continue; }
+          else { if (rest !== 0) continue; }
+        }
+
+        // 坏人认识队友（奥伯伦除外）
+        if (mySide === 'evil' && teamMask) {
+          if ((evil0 & teamMask) !== teamMask) continue;
+        }
+
+        // 派西维尔：两人中恰好一坏
         let ok = true;
         for (const v of percViews) {
           const k = ((v.a & evil0) ? 1 : 0) + ((v.b & evil0) ? 1 : 0);
@@ -909,6 +997,11 @@ b { font-weight: 600; }
         for (const red of redOpts) {
           for (const blue of blueOpts) {
             if (usePair && red === blue) continue;
+            if (selfMask && (red === selfMask || blue === selfMask)) {
+              if (myRole === 'lancelotRed') { if (red !== selfMask) continue; }
+              else if (myRole === 'lancelotBlue') { if (blue !== selfMask) continue; }
+              else continue;   // 我不是兰斯洛特，就不可能是
+            }
             const evilAfter = usePair ? ((evil0 & ~red) | blue) : evil0;
 
             const goodSorcOpts = (useSorc && hasGoodSorc) ? goodBits : [0];
@@ -917,8 +1010,19 @@ b { font-weight: 600; }
             for (let gi = 0; gi < goodSorcOpts.length; gi++) {
               const gs = goodSorcOpts[gi];
               if (gs !== 0 && gs === blue) continue;
+              // 我已经有别的角色了，就不可能是术士；反之如果我就是好术士，只能是我
+              if (gs !== 0 && selfMask) {
+                if (myRole === 'sorcererGood') { if (gs !== selfMask) continue; }
+                else if (gs === selfMask) continue;
+              }
               for (let ei = 0; ei < evilSorcOpts.length; ei++) {
                 const es = evilSorcOpts[ei];
+                if (es !== 0 && selfMask) {
+                  if (myRole === 'sorcererEvil') { if (es !== selfMask) continue; }
+                  else if (es === selfMask) continue;
+                }
+                // 梅林看到的人以外只剩一个坏人 —— 那必然是莫德雷德，不可能是术士
+                if (es !== 0 && myRole === 'merlin' && mordredInPlay && seenMask && !(es & seenMask)) continue;
 
                 let base = 0, forcedLf = null, forcedW = 0, wSum = 0, bad = false, indep = 0, sumExpD = 0;
 
@@ -1309,6 +1413,7 @@ b { font-weight: 600; }
       ok: true,
       n, evilCount, roles, sorcSide, hasGoodSorc, hasEvilSorc, hasSwap, swapRound,
       sideCounts: sc,
+      myRole, mySide, mordredInPlay,
       sorcActivity: qUsed,
       confidence, advice,
       mode: { sampled },
@@ -1564,6 +1669,548 @@ b { font-weight: 600; }
 </script>
   <script>
 /*!
+ * coach.js — 阿瓦隆「教练」
+ *
+ * 输入：对局记录 + 引擎分析结果 + 你的角色
+ * 输出：这一把该怎么打 —— 目标、你手上有什么信息、这一轮投什么票、带谁、说什么话、有什么风险。
+ *
+ * 设计原则：
+ *   1. 只基于"你真正知道的信息"给建议（梅林看到的人 ≠ 模型猜的人）
+ *   2. 每条建议都给理由，不喂空话
+ *   3. 发言模板按局势可变，不是背课文
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AvalonCoach = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  /* ==================== 角色手册 ==================== */
+
+  const PLAYBOOK = {
+    merlin: {
+      label: '梅林',
+      side: 'good',
+      goal: '帮好人拿下 3 次任务；同时活到游戏结束（坏人赢时会刺杀你，你就白赢了）',
+      info: '你看得见除莫德雷德以外的所有坏人。',
+      core: '梅林的死因几乎从来不是"不知道"，而是"让人看出来了"。',
+      dos: [
+        '用别人的嘴说你的结论：先让忠臣或派西维尔开口，你只补一句「我也这么觉得」。',
+        '把「我知道」包装成「我怀疑」：永远给一个可观察的理由（某张票、某次保人、某轮反常）。',
+        '允许自己错一次：前两轮故意跟一张"看起来错"的票，后面才好带队。',
+        '第 3 轮和第 5 轮才是发力点，前两轮的主要任务是"看起来像个普通好人"。',
+        '找莫德雷德：你看不到他，所以他一定在你"看不见"的人里——盯那种任务结果和投票完全不匹配的人。',
+      ],
+      donts: [
+        '不要第一轮就把坏人全网排除，太干净了。',
+        '不要每一票都投得分毫不差（100% 命中 = 自曝）。',
+        '不要在没有铺垫时突然改口，改口一定要挂一个"新证据"。',
+        '不要公开说你看到了谁——除非这轮不赢就结束了。',
+      ],
+      lines: [
+        '我这轮不太想带 X，他上一轮的票有点问题。',
+        '我不太确定，但我更愿意跟 A 的车，理由是他前面几票逻辑是通的。',
+        '如果这轮再失败，我建议下一轮换个方向，别在同一个组合上耗。',
+        '我承认我这票可能是错的，但我现在只能这么判断。',
+      ],
+    },
+
+    percival: {
+      label: '派西维尔',
+      side: 'good',
+      goal: '保住真梅林，帮好人赢',
+      info: '你看到两个人，其中一个是梅林、一个是莫甘娜，但分不清。',
+      core: '你最好的掩护不是"两个都保"，而是"对两个人的怀疑程度差不多"。',
+      dos: [
+        '对两人保持一致态度：绝不能对其中一个特别维护，那是给刺客指路。',
+        '高级打法：对两人都表示"有点怀疑"，反而最安全。',
+        '用投票掩护：梅林反对的队你也反对，但理由要想成自己的（票型、直觉、上一轮表现）。',
+        '分辨真假：真梅林的行为应该和任务结果对得上（他反对的队确实出问题）；莫甘娜会故意模仿，往往用力过猛。',
+        '后期如果判断出真梅林被盯上，可以考虑"假装自己是梅林"替他接刀。',
+      ],
+      donts: [
+        '不要"两个都保"——老手一眼就看出来。',
+        '不要对其中一个人说"我信你"，私聊也不行。',
+        '不要在关键轮次突然只反对其中一个人的队伍。',
+      ],
+      lines: [
+        '这两个人里我觉得有一个在演，但我现在分不出来，所以这轮我谁的队都不想上。',
+        '我这轮不太想带 A，但这不代表我信 B。',
+        '我更关心的是"这队能不能过"，身份的事后面再说。',
+      ],
+    },
+
+    loyal: {
+      label: '亚瑟的忠臣',
+      side: 'good',
+      goal: '帮好人赢；顺带给梅林挡刀',
+      info: '你和普通好人一样，没有任何额外信息。',
+      core: '你的价值不是"算得准"，是"敢说话"——你是梅林最好的挡箭牌。',
+      dos: [
+        '观察谁的信息明显超出公开信息 → 那大概率是梅林。',
+        '替他说出来：他不敢反对的队你先反对；他想保的人你先保。',
+        '主动对最可疑的人开火，把火力引到自己身上。',
+        '关键轮次主动背一次锅（投一张看起来错的票），让刺客以为你不是梅林。',
+      ],
+      donts: [
+        '不要表现得太聪明——你会被当成梅林刺掉，真正输的是好人。',
+        '不要把"我信 X"说得太死，万一 X 是坏人，你会被连坐。',
+      ],
+      lines: [
+        '我先说：这队我不投，理由是我觉得 X 有问题。',
+        '如果这轮失败，我建议下轮带上 Y 试试，别再重复同一个组合。',
+        '我不确定谁是坏人，但我知道这队里有个人不对劲。',
+      ],
+    },
+
+    morgana: {
+      label: '莫甘娜',
+      side: 'evil',
+      goal: '让坏人赢；核心任务是把派西维尔和梅林搅乱',
+      info: '你认识除奥伯伦外的所有坏人；派西维尔会把你当成梅林。',
+      core: '你的价值不是"上车做任务"，是"演得像梅林"。',
+      dos: [
+        '适度表现"精准"，但要有破绽——太准会被当成真梅林，派西维尔会去保错人。',
+        '刻意和真梅林"对着来"一两次，让派西维尔分不清。',
+        '关键轮次投票要"看起来为好人着想"。',
+      ],
+      donts: ['不要全程装死，那样派西维尔反而会锁定另一个。', '不要和自己的队友同时表现得太默契。'],
+      lines: ['我总觉得这队不太对，但说不上来。', '我更想跟另一队的车。'],
+    },
+
+    assassin: {
+      label: '刺客',
+      side: 'evil',
+      goal: '让坏人赢；赢了之后刺杀梅林',
+      info: '你认识除奥伯伦外的所有坏人。你还有最后一刀。',
+      core: '你的胜负手不在任务，在"记得住每个人的反常"。',
+      dos: [
+        '每轮记一个"说话最精准"的人，最后那刀就是他的。',
+        '别过早暴露：你越像普通好人，最后一刀越致命。',
+        '后期可以故意误导，让大家把"像梅林的人"往错的方向推。',
+      ],
+      donts: ['不要在前期为了秀操作去精准踩坏人（等于自曝）。'],
+      lines: ['我觉得 X 刚才那句话不像好人说的。'],
+    },
+
+    mordred: {
+      label: '莫德雷德',
+      side: 'evil',
+      goal: '让坏人赢',
+      info: '你认识队友；关键是——梅林看不见你。',
+      core: '你是全场容错率最高的人，可以更激进地上车做任务。',
+      dos: [
+        '大胆上车：梅林没法指名你，只能靠推理，你有天然护盾。',
+        '可以在关键轮次承担"做掉任务"的角色。',
+        '别浪费这个优势去装死。',
+      ],
+      donts: ['不要因为"看不见"就肆无忌惮——派西维尔和忠臣照样能靠票型读你。'],
+      lines: ['我觉得这队没问题，可以过。'],
+    },
+
+    oberon: {
+      label: '奥伯伦',
+      side: 'evil',
+      goal: '让坏人赢',
+      info: '你不认识队友，队友也不认识你（你仍然属于坏人）。',
+      core: '你最大的风险不是好人，是队友误伤你。',
+      dos: [
+        '表现要更像好人：该反对坏人的队就反对，别硬挺。',
+        '做任务时挑"队友不在的车"下手，避免和队友撞车。',
+      ],
+      donts: ['不要一直护着某个坏人——你不知道他是不是你队友，容易护错。'],
+      lines: ['我也觉得这队有问题。'],
+    },
+
+    minion: {
+      label: '莫德雷德的爪牙',
+      side: 'evil',
+      goal: '让坏人赢',
+      info: '你认识除奥伯伦外的所有坏人。',
+      core: '跟着队友的节奏走，别抢戏。',
+      dos: ['队友反对的你就反对，保持一致。', '关键轮次补刀。'],
+      donts: ['不要自作主张带节奏，容易暴露整个坏阵营。'],
+      lines: ['我跟大家的判断。'],
+    },
+
+    sorcererGood: {
+      label: '好术士',
+      side: 'good',
+      goal: '帮好人赢；用"反转"把本该失败的任务救回来',
+      info: '你没有额外视野，但你能反转整车结果。',
+      core: '你的价值是一次"翻盘"，但翻错了就是帮坏人。',
+      dos: [
+        '只在你确信这队里有坏人时考虑反转——猜错的话，你会把成功变成失败。',
+        '反转之后局面会变得"解释不清"，这对好人其实有利：坏人也怕被查。',
+      ],
+      donts: ['不要在"大家都觉得这队干净"的时候反转，那等于自曝。'],
+      lines: ['这轮结果我觉得有点反常。'],
+    },
+
+    sorcererEvil: {
+      label: '坏术士',
+      side: 'evil',
+      goal: '让坏人赢',
+      info: '你认识除奥伯伦外的所有坏人；你能反转整车结果。',
+      core: '把一个"本该成功"的任务翻掉，比直接投失败更阴。',
+      dos: ['挑那种"大家都觉得能过"的队伍翻，收益最大。', '翻完要装作惊讶，别急着解释。'],
+      donts: ['不要在队伍本来就会失败的时候翻（等于把成功送给好人）。'],
+      lines: ['这轮结果不对劲，是不是有人在搞事？'],
+    },
+
+    lancelotBlue: {
+      label: '蓝兰斯洛特',
+      side: 'good',
+      goal: '先当好好人，互换后要立刻切换思路',
+      info: '你和红兰斯洛特会在某个时刻互换阵营。',
+      core: '互换前你是好人，互换后你是坏人——提前布局很重要。',
+      dos: ['互换前尽量积累"好人信用"。', '互换后别急着翻脸，先装一阵。'],
+      donts: ['不要提前暴露自己是兰斯洛特。'],
+      lines: ['这队我觉得可以。'],
+    },
+
+    lancelotRed: {
+      label: '红兰斯洛特',
+      side: 'evil',
+      goal: '先当坏人，互换后变成好人',
+      info: '你和蓝兰斯洛特会互换阵营。',
+      core: '互换前你是坏人，互换后你要立刻开始帮好人。',
+      dos: ['互换前别把坏事做太绝，留点余地。', '互换后立刻转向，用之前的信用带节奏。'],
+      donts: ['不要让别人提前猜到互换时间点。'],
+      lines: ['这队我不太想上。'],
+    },
+  };
+
+  /* ==================== 工具 ==================== */
+
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+
+  function roleOf(game) {
+    const k = game && game.myRole;
+    return (k && PLAYBOOK[k]) ? k : null;
+  }
+
+  function nameOf(game, id) {
+    const p = (game.players || []).find(x => x.id === id);
+    return p ? p.name : '?';
+  }
+
+  /* ---- 票型一致率 ---- */
+  function voteVectors(game) {
+    const by = {};
+    for (const p of game.players || []) by[p.id] = {};
+    for (const m of game.missions || []) {
+      (m.attempts || []).forEach((a, ai) => {
+        const key = m.index + '-' + ai;
+        const votes = a.votes || {};
+        for (const pid in votes) {
+          if (votes[pid] === 'yes' || votes[pid] === 'no') by[pid][key] = votes[pid];
+        }
+      });
+    }
+    return by;
+  }
+
+  function computeDuos(game) {
+    const vec = voteVectors(game);
+    const ids = Object.keys(vec);
+    const out = [];
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = ids[i], b = ids[j];
+        const keys = Object.keys(vec[a]).filter(k => vec[b][k]);
+        if (keys.length < 4) continue;
+        let same = 0;
+        for (const k of keys) if (vec[a][k] === vec[b][k]) same++;
+        const rate = same / keys.length;
+        if (rate >= 0.75) out.push({ a, b, rate, shared: keys.length });
+      }
+    }
+    return out.sort((x, y) => y.rate - x.rate).slice(0, 4);
+  }
+
+  /* ---- 言行矛盾：说了他坏，却给他投赞成 ---- */
+  function computeConflicts(game) {
+    const out = [];
+    const accuses = [];
+    for (const s of game.speeches || []) {
+      if (s.kind === 'accuse') {
+        for (const t of s.targets || []) accuses.push({ by: s.speaker, target: t, round: s.round || 1 });
+      }
+    }
+    for (const a of accuses) {
+      for (const m of game.missions || []) {
+        if (m.index < a.round) continue;
+        for (const att of m.attempts || []) {
+          if ((att.team || []).indexOf(a.target) < 0) continue;
+          const v = (att.votes || {})[a.by];
+          if (v === 'yes') {
+            out.push({
+              by: a.by, target: a.target, round: m.index,
+              text: nameOf(game, a.by) + ' 说过 ' + nameOf(game, a.target) + ' 有问题，却在第 ' +
+                m.index + ' 轮给他的队伍投了赞成',
+            });
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /* ---- 每个人的行为画像 ---- */
+  function computeReads(game, res) {
+    const duos = computeDuos(game);
+    const duoMap = {};
+    for (const d of duos) {
+      duoMap[d.a] = duoMap[d.a] || d;
+      duoMap[d.b] = duoMap[d.b] || d;
+    }
+    const failOnTeam = {};
+    for (const m of game.missions || []) {
+      if (m.outcome !== 'fail') continue;
+      const t = (m.attempts || []).find(a => a.approved);
+      const team = t ? (t.team || []) : [];
+      for (const id of team) failOnTeam[id] = (failOnTeam[id] || 0) + 1;
+    }
+    const accusedIn = {};
+    for (const s of game.speeches || []) {
+      if (s.kind !== 'accuse') continue;
+      for (const t of s.targets || []) accusedIn[t] = (accusedIn[t] || 0) + 1;
+    }
+
+    return res.evilRank.map(e => {
+      const tags = [];
+      const vs = res.voteStats.find(v => v.id === e.id);
+      if (e.id === game.selfId) tags.push('你');
+      if (e.p >= 0.6) tags.push('重点怀疑');
+      if (e.p <= 0.15) tags.push('相对干净');
+      if (vs && vs.total >= 3 && vs.rate <= 0.35) tags.push('爱投反对');
+      if (vs && vs.total >= 3 && vs.rate >= 0.9) tags.push('几乎不反对');
+      if ((failOnTeam[e.id] || 0) >= 2) tags.push('多次在失败车上');
+      if ((accusedIn[e.id] || 0) >= 2) tags.push('被多人踩');
+      if (duoMap[e.id]) {
+        const d = duoMap[e.id];
+        const other = d.a === e.id ? d.b : d.a;
+        tags.push('与 ' + nameOf(game, other) + ' 票型一致 ' + pct(d.rate));
+      }
+      return { id: e.id, name: e.name, p: e.p, tags: tags, voteRate: vs ? vs.rate : null };
+    });
+  }
+
+  /* ==================== 局势判断 ==================== */
+
+  function situationOf(game, res) {
+    const round = res.nextMission.index;
+    const score = res.score;
+    let phase = 'early', stance = 'normal', headline = '';
+
+    if (score.evil >= 2) { phase = 'matchpoint'; stance = 'must-win'; }
+    else if (score.good >= 2) { phase = 'close'; stance = 'protect'; }
+    else if (round >= 3) { phase = 'mid'; stance = 'normal'; }
+
+    if (stance === 'must-win') headline = '输不起的一轮：宁可保守，也别让可疑的人混进来。';
+    else if (stance === 'protect') headline = '再赢一次就拿下了：不要冒险试人，上最干净的队。';
+    else if (round === 1) headline = '开局：先建立"正常人"形象，别急着证明自己聪明。';
+    else headline = '中盘：开始用票型和失败轮次锁定 2~3 个嫌疑人。';
+
+    return {
+      round,
+      needFails: res.nextMission.failsRequired,
+      size: res.nextMission.size,
+      score,
+      phase, stance, headline,
+    };
+  }
+
+  /* ==================== 角色专属行动 ==================== */
+
+  function goodVoteAdvice(game, res, sit) {
+    const danger = res.evilRank.filter(e => e.p >= 0.55).slice(0, 3).map(e => e.name);
+    const safe = res.evilRank.filter(e => e.p <= 0.2).slice(0, 3).map(e => e.name);
+    return {
+      rec: danger.length ? '遇到含「' + danger.join('、') + '」的队伍就投反对' : '这一轮没有明显可疑目标，跟着最干净的队走',
+      why: (danger.length
+        ? '这几个人是目前模型里最可疑的（' + danger.join(' / ') + '），让其中任何一个上车，任务失败风险都会明显上升。'
+        : '当前信息还不足以拉开差距，优先保证任务成功。') +
+        (safe.length ? ' 相对可信：' + safe.join('、') + '。' : ''),
+    };
+  }
+
+  function merlinVoteAdvice(game, res) {
+    const seen = (game.mySeen || []).map(id => nameOf(game, id));
+    if (!seen.length) {
+      return { rec: '先在设置里填上「我看到的坏人」，这条建议才会精确',
+        why: '梅林的最大优势是信息，把看到的人记进来，教练就能告诉你哪一队绝对不能上。' };
+    }
+    return {
+      rec: '队伍里只要出现「' + seen.join('、') + '」中的任何一个，必须投反对',
+      why: '这些人是你亲眼看到的坏人。但注意：反对的理由要说得"像推理"，不能像"我知道"。建议说「我觉得这队有问题，X 上轮的表现很怪」。',
+      hidden: true,
+    };
+  }
+
+  function percivalVoteAdvice(game, res) {
+    const two = (game.mySeen || []).map(id => nameOf(game, id));
+    if (two.length !== 2) {
+      return { rec: '先在设置里填上「我看到的两个人」', why: '这样教练才能帮你判断谁更像真梅林，并提醒你别把他卖了。' };
+    }
+    return {
+      rec: '队伍里同时出现「' + two.join('、') + '」中的两个时，重点看这轮会不会失败',
+      why: '这两人一真一假。你要做的是"对两人一视同仁"——既不要特别保谁，也不要在投票上只针对其中一个。',
+    };
+  }
+
+  function evilVoteAdvice(game, res) {
+    const mates = (game.myTeam || []).map(id => nameOf(game, id));
+    return {
+      rec: mates.length
+        ? '队伍里有「' + mates.join('、') + '」时，按局势决定赞成还是反对；没有队友时，尽量投赞成装好人'
+        : '尽量投"看起来合理"的票：干净的队投赞成，脏队也跟着投反对',
+      why: '坏人的票是最容易被抓的证据：你给"有自己人"的队伍投赞成会被模型记一笔。前期宁可跟着大家走。',
+    };
+  }
+
+  /* ---- 发言建议 ---- */
+  function speechAdvice(roleKey, sit, res, game) {
+    const pb = PLAYBOOK[roleKey];
+    const say = [];
+    const avoid = [];
+
+    if (sit.stance === 'must-win') {
+      say.push('先说结论：「这轮不能输，我建议上最稳的一队，X、Y 我不太敢带」。');
+    } else if (sit.stance === 'protect') {
+      say.push('先表态支持："我觉得这队可以过，先拿下这一分"——不要浪费优势轮。');
+    } else {
+      say.push(pb.lines[0]);
+    }
+    if (pb.lines[1]) say.push(pb.lines[1]);
+
+    if (roleKey === 'merlin') {
+      avoid.push('不要说"这队肯定有问题"，要换成"我觉得不太对，但说不上来"。');
+      if (res.merlinRank.length && res.merlinRank[0].id === game.selfId) {
+        avoid.push('模型认为你已经是"最像梅林"的人——这一轮最好故意错一次票，或者少说两句。');
+      }
+    }
+    if (roleKey === 'percival') {
+      avoid.push('不要对两个人中的任何一个说"我信你"。');
+    }
+    if (roleKey === 'loyal') {
+      say.push('可以主动接锅："这轮如果错了算我的，下轮我改"。');
+    }
+    if (PLAYBOOK[roleKey].side === 'evil') {
+      avoid.push('不要连续两轮投出"完美正确"的票，太干净反而显眼。');
+    }
+
+    return { say, avoid };
+  }
+
+  /* ---- 风险 ---- */
+  function riskOf(roleKey, res, game) {
+    if (!res.merlinRank.length) return '';
+    const top = res.merlinRank[0];
+    if (roleKey === 'merlin') {
+      if (top.id === game.selfId) {
+        return '⚠️ 从投票模式看，你目前是全场"最像梅林"的人（' + pct(top.p) + '）。如果这局输了，刺客大概率会点你——这一轮开始收敛，允许自己错一次。';
+      }
+      return '当前最"像梅林"的是 ' + top.name + '（' + pct(top.p) + '）。他不是你的话，注意别在发言里替他背书，那会把他推出去。';
+    }
+    if (roleKey === 'percival') {
+      const two = game.mySeen || [];
+      if (two.indexOf(top.id) >= 0) return '模型认为 ' + top.name + ' 最像梅林，而他在你看到的两个人里——他很可能就是真梅林，别把他卖了。';
+      return '模型认为 ' + top.name + ' 最像梅林，但他不在你看到的两个人里。可能你看到的那位今天打得很保守。';
+    }
+    if (PLAYBOOK[roleKey].side === 'evil') {
+      return '当前 "最像梅林" 的是 ' + top.name + '（' + pct(top.p) + '），这就是最后该刺的人。但也可能是他装得好。';
+    }
+    return '当前 "最像梅林" 的是 ' + top.name + '（' + pct(top.p) + '）。如果你是忠臣，可以在发言里替他分担一点火力。';
+  }
+
+  /* ==================== 主入口 ==================== */
+
+  function build(game, res) {
+    if (!res || !res.ok) return { ok: false };
+    const roleKey = roleOf(game);
+    const sit = situationOf(game, res);
+    const reads = computeReads(game, res);
+    const duos = computeDuos(game);
+    const conflicts = computeConflicts(game);
+
+    if (!roleKey) {
+      return {
+        ok: true, hasRole: false, situation: sit, reads, duos, conflicts,
+        tip: '在「设置 → 我拿到的角色」里选上你的身份，这里就会给出这一把的具体打法。',
+      };
+    }
+
+    const pb = PLAYBOOK[roleKey];
+    const isEvil = pb.side === 'evil';
+
+    let vote;
+    if (roleKey === 'merlin') vote = merlinVoteAdvice(game, res);
+    else if (roleKey === 'percival') vote = percivalVoteAdvice(game, res);
+    else if (isEvil) vote = evilVoteAdvice(game, res);
+    else vote = goodVoteAdvice(game, res, sit);
+
+    const best = res.suggestions && res.suggestions[0];
+    const team = best ? {
+      ids: best.team,
+      why: '干净概率 ' + pct(best.pClean) + '，预计失败卡 ' + best.expFails.toFixed(2) + ' 张' +
+        (best.team.indexOf(game.selfId) >= 0 ? '（含你）' : '（不含你）'),
+    } : null;
+
+    /* ---- 角色专属提示 ---- */
+    const tips = [];
+    if (roleKey === 'merlin' && (game.mySeen || []).length) {
+      const cands = res.evilRank.filter(e => (game.mySeen || []).indexOf(e.id) < 0 && e.id !== game.selfId);
+      if (cands.length) {
+        tips.push((res.mordredInPlay
+          ? '莫德雷德只可能在这几个人里：'
+          : '你看不到的人：') + cands.slice(0, 5).map(e => e.name + '(' + pct(e.p) + ')').join('、') +
+          (res.mordredInPlay ? '。模型目前更偏向 ' + cands[0].name + '，但证据很弱，别只靠这个。' : ''));
+        tips.push('找莫德雷德的实战方法：盯住“任务结果和他投票完全不匹配”的人——比如他总投反对的队却一直成功，或者他力保的队老是出事。');
+      }
+    }
+    if (roleKey === 'percival' && (game.mySeen || []).length === 2) {
+      const two = game.mySeen.map(id => nameOf(game, id));
+      tips.push('分辨真假梅林：真梅林反对的队伍往往真的出问题；莫甘娜容易用力过猛，明明没信息却非常笃定。');
+      tips.push('你现在的两个候选是 ' + two.join(' 和 ') + '——这一轮如果他们同时上车，重点看这队会不会失败。');
+    }
+    if (roleKey === 'loyal') {
+      const cand = res.merlinRank[0];
+      if (cand) tips.push('你现在最像梅林的人是 ' + cand.name + '（' + pct(cand.p) + '）。忠臣的挡刀方式：替他把“反对某个队”的话先说出来，别点破他。');
+    }
+
+    // 梅林/派西维尔：如果推荐阵容里含已知坏人，要标红
+    let teamDanger = '';
+    if (roleKey === 'merlin' && (game.mySeen || []).length && team) {
+      const hit = team.ids.filter(id => (game.mySeen || []).indexOf(id) >= 0);
+      if (hit.length) teamDanger = '⚠️ 推荐阵容里含你已知的坏人：' + hit.map(id => nameOf(game, id)).join('、') + '，不要带。';
+    }
+
+    return {
+      ok: true,
+      hasRole: true,
+      roleKey,
+      role: pb,
+      side: pb.side,
+      situation: sit,
+      vote,
+      team,
+      teamDanger,
+      speech: speechAdvice(roleKey, sit, res, game),
+      risk: riskOf(roleKey, res, game),
+      tips,
+      reads, duos, conflicts,
+    };
+  }
+
+  return { PLAYBOOK, build, computeDuos, computeConflicts };
+});
+
+</script>
+  <script>
+/*!
  * app.js — 阿瓦隆分析台 界面层
  * 无框架、无构建，纯 DOM 渲染 + localStorage 持久化。
  */
@@ -1581,7 +2228,7 @@ b { font-weight: 600; }
     toast: null,
     toastTimer: null,
     speech: { kind: 'accuse', speaker: null, targets: [], claim: '', text: '' },
-    setup: { count: 7, names: [], selfId: null },
+    setup: { count: 7, names: [], selfId: null, myRole: null, mySeen: [], myTeam: [] },
     showPrompt: false,
     promptText: '',
   };
@@ -1646,8 +2293,10 @@ b { font-weight: 600; }
   var _cacheKey = null, _cacheRes = null;
   function analyzeCached(g) {
     var key;
-    try { key = JSON.stringify([g.selfId, g.evilCount, g.missions, g.speeches, g.players]); }
-    catch (e) { key = String(Date.now()); }
+    try {
+      key = JSON.stringify([g.selfId, g.roles, g.lancelotSwapRound, g.sorcUses,
+        g.myRole, g.mySeen, g.myTeam, g.missions, g.speeches, g.players]);
+    } catch (e) { key = String(Date.now()); }
     if (key === _cacheKey && _cacheRes) return _cacheRes;
     _cacheKey = key;
     _cacheRes = E.analyze(g, { selfKnownGood: !!g.selfId });
@@ -1768,16 +2417,59 @@ b { font-weight: 600; }
       '</div>';
   }
 
+  /* ---- 角色与视野 ---- */
+  function roleOptionsHtml(current) {
+    var opts = '<option value="">我拿到的角色…</option>';
+    opts += '<optgroup label="好人">';
+    ['merlin', 'percival', 'loyal', 'sorcererGood'].forEach(function (k) {
+      opts += '<option value="' + k + '"' + (current === k ? ' selected' : '') + '>' + E.ROLES[k].label + '</option>';
+    });
+    opts += '</optgroup><optgroup label="坏人">';
+    ['morgana', 'assassin', 'mordred', 'oberon', 'minion', 'sorcererEvil'].forEach(function (k) {
+      opts += '<option value="' + k + '"' + (current === k ? ' selected' : '') + '>' + E.ROLES[k].label + '</option>';
+    });
+    opts += '</optgroup><optgroup label="兰斯洛特">';
+    ['lancelotBlue', 'lancelotRed'].forEach(function (k) {
+      opts += '<option value="' + k + '"' + (current === k ? ' selected' : '') + '>' + E.ROLES[k].label + '</option>';
+    });
+    opts += '</optgroup>';
+    return opts;
+  }
+
+  function visionEditorHtml(role, seen, team, prefix, players, selfId) {
+    if (!role || !E.ROLES[role]) return '';
+    var isEvil = E.ROLES[role].side === 'evil';
+    var needTwo = (role === 'percival');
+    var needTeam = isEvil && role !== 'oberon';
+    if (!isEvil && role !== 'merlin' && !needTwo) return '';
+
+    var arr = needTeam ? team : seen;
+    var act = needTeam ? (prefix + '-team') : (prefix + '-seen');
+    var label = needTwo ? '你看到的两个人（选 2 个）'
+      : (needTeam ? '你认识的队友（奥伯伦除外）' : '你看到的坏人（可多选）');
+
+    var chips = players.filter(function (p) { return p.id !== selfId; }).map(function (p) {
+      var on = arr.indexOf(p.id) >= 0;
+      return '<button class="chip' + (on ? ' on' : '') + '" data-act="' + act + '" data-id="' + p.id + '">' + esc(p.name) + '</button>';
+    }).join('');
+
+    return '<h2 class="h2 mt">' + label + '</h2><div class="chips small">' + chips + '</div>' +
+      '<p class="hint">' + (needTwo ? '正好选 2 个。' : '记不清可以先留空，之后在设置里补。') +
+      ' 这一栏会当成硬信息用，能明显提升准确度。</p>';
+  }
+
   function renderSetup() {
     var s = ui.setup;
     if (!s.roleOpts) s.roleOpts = { sorcGood: false, sorcEvil: false, lancelot: false };
 
     var seats = '';
+    var listForVision = [];
     for (var i = 0; i < s.count; i++) {
       seats += '<div class="seat">' +
         '<span class="seat-no">' + (i + 1) + '</span>' +
         '<input class="seat-input" data-act="setup-name" data-i="' + i + '" value="' + esc(s.names[i] || '') + '" placeholder="玩家' + (i + 1) + '" maxlength="8" />' +
         '</div>';
+      listForVision.push({ id: 'p' + (i + 1), name: s.names[i] || ('玩家' + (i + 1)) });
     }
 
     var selfOpts = '<option value="">不指定（旁观/上帝视角）</option>';
@@ -1818,6 +2510,10 @@ b { font-weight: 600; }
         '<div class="seats">' + seats + '</div>' +
         '<h2 class="h2 mt">我是谁</h2>' +
         '<select class="select" data-act="setup-self">' + selfOpts + '</select>' +
+        '<h2 class="h2 mt">我拿到的角色</h2>' +
+        '<select class="select" data-act="setup-role">' + roleOptionsHtml(s.myRole) + '</select>' +
+        (s.myRole && !s.selfId ? '<p class="warn">先在上面选一下你坐哪个位置，角色约束才能生效。</p>' : '') +
+        visionEditorHtml(s.myRole, s.mySeen, s.myTeam, 'setup', listForVision, s.selfId) +
         '<p class="hint">指定自己后，引擎会把「你一定是好人」当作铁律，准确度会更高。若你是上帝视角，可以不指定。</p>' +
         '<button class="btn primary lg" data-act="start">开始记录</button>' +
       '</section>' +
@@ -2018,6 +2714,75 @@ b { font-weight: 600; }
 
   /* ================= 分析页 ================= */
 
+  function renderCoach(g, res) {
+    var C = window.AvalonCoach;
+    if (!C) return '';
+    var c = C.build(g, res);
+    if (!c.ok) return '';
+
+    if (!c.hasRole) {
+      return '<section class="card coach-card"><h2 class="h2">教练</h2>' +
+        '<p class="hint">' + esc(c.tip) + '</p></section>';
+    }
+
+    var pb = c.role, sit = c.situation;
+    var html = '<section class="card coach-card">' +
+      '<div class="coach-head"><span class="coach-role ' + (pb.side === 'evil' ? 'evil' : 'good') + '">' + esc(pb.label) + '</span>' +
+        '<span class="coach-side">' + (pb.side === 'evil' ? '坏人阵营' : '好人阵营') + '</span></div>' +
+      '<div class="coach-line"><b>目标</b>' + esc(pb.goal) + '</div>' +
+      '<div class="coach-line"><b>你知道</b>' + esc(pb.info) + '</div>' +
+      '<div class="coach-core">' + esc(pb.core) + '</div>' +
+      '<div class="coach-sec">这一轮 · 第 ' + sit.round + ' 轮，需 ' + sit.size + ' 人，失败 ' + sit.needFails + ' 张判负</div>' +
+      '<div class="coach-line">' + esc(sit.headline) + '</div>' +
+      '<div class="coach-vote"><b>投票</b><div>' + esc(c.vote.rec) + '</div>' +
+        '<div class="coach-why">' + esc(c.vote.why) + '</div></div>' +
+      (c.team ? '<div class="coach-vote"><b>推荐上车</b><div>' +
+        c.team.ids.map(function (id) { return '<span class="mini-chip">' + esc(nameOf(g, id)) + '</span>'; }).join('') +
+        '</div><div class="coach-why">' + esc(c.team.why) + '</div></div>' : '') +
+      (c.teamDanger ? '<p class="warn">' + esc(c.teamDanger) + '</p>' : '') +
+      '<div class="coach-talk"><div class="talk-title">这样说</div>' +
+        c.speech.say.map(function (s) { return '<div class="talk-line">· ' + esc(s) + '</div>'; }).join('') +
+        (c.speech.avoid.length ? '<div class="talk-title avoid">别说</div>' +
+          c.speech.avoid.map(function (s) { return '<div class="talk-line">· ' + esc(s) + '</div>'; }).join('') : '') +
+      '</div>' +
+      (c.risk ? '<div class="coach-risk">' + esc(c.risk) + '</div>' : '') +
+      ((c.tips && c.tips.length) ? '<div class="coach-tips">' +
+        c.tips.map(function (t) { return '<div class="talk-line">· ' + esc(t) + '</div>'; }).join('') + '</div>' : '') +
+      '<details class="coach-book"><summary>角色手册：该做 / 不该做 / 常用话术</summary>' +
+        '<div class="book-sec">该做</div>' + pb.dos.map(function (x) { return '<div class="talk-line">· ' + esc(x) + '</div>'; }).join('') +
+        '<div class="book-sec avoid">不该做</div>' + pb.donts.map(function (x) { return '<div class="talk-line">· ' + esc(x) + '</div>'; }).join('') +
+        '<div class="book-sec">常用话术</div>' + pb.lines.map(function (x) { return '<div class="talk-line">「' + esc(x) + '」</div>'; }).join('') +
+      '</details>' +
+      '</section>';
+
+    if (c.reads && c.reads.length) {
+      html += '<section class="card"><h2 class="h2">读牌</h2>' +
+        c.reads.map(function (r) {
+          return '<div class="read-row"><span class="read-name">' + esc(r.name) + '</span>' +
+            '<span class="read-p">' + pct(r.p) + '</span>' +
+            '<span class="read-tags">' + r.tags.map(function (t) { return '<span class="tag-mini">' + esc(t) + '</span>'; }).join('') + '</span></div>';
+        }).join('') + '</section>';
+    }
+
+    if ((c.duos && c.duos.length) || (c.conflicts && c.conflicts.length)) {
+      html += '<section class="card"><h2 class="h2">抱团与矛盾</h2>';
+      if (c.duos && c.duos.length) {
+        html += c.duos.map(function (d) {
+          return '<div class="duo-row">· ' + esc(nameOf(g, d.a)) + ' 和 ' + esc(nameOf(g, d.b)) +
+            ' 票型一致率 ' + pct(d.rate) + '（共 ' + d.shared + ' 票）</div>';
+        }).join('');
+      }
+      if (c.conflicts && c.conflicts.length) {
+        html += c.conflicts.slice(0, 4).map(function (x) {
+          return '<div class="conflict-row">! ' + esc(x.text) + '</div>';
+        }).join('');
+      }
+      html += '<p class="hint">票型一致率高 = 可能在抱团；说了坏又投赞成 = 言行不一致，两者都可疑。</p></section>';
+    }
+
+    return html;
+  }
+
   function renderAnalysis(g) {
     var res = analyzeCached(g);
     if (!res.ok) {
@@ -2025,6 +2790,9 @@ b { font-weight: 600; }
     }
 
     var html = '';
+
+    // 教练（最重要，放最上面）
+    html += renderCoach(g, res);
 
     // 概览
     var confLabel = { low: '低', mid: '中', high: '高' }[res.confidence] || '低';
@@ -2308,7 +3076,10 @@ b { font-weight: 600; }
       '<section class="card">' +
         '<h2 class="h2">我是谁</h2>' +
         '<select class="select" data-act="set-self">' + selfOpts + '</select>' +
-        '<p class="hint">选上自己，引擎会直接排除你是坏人（你是术士/兰斯洛特时照常选，它会自己处理）。</p>' +
+        '<h2 class="h2 mt">我拿到的角色</h2>' +
+        '<select class="select" data-act="set-role">' + roleOptionsHtml(g.myRole || '') + '</select>' +
+        visionEditorHtml(g.myRole, g.mySeen || [], g.myTeam || [], 'set', g.players, g.selfId) +
+        '<p class="hint">填上角色和视野，分析页最上面的「教练」才能给出这一把的具体打法。</p>' +
       '</section>' +
       '<section class="card">' +
         '<h2 class="h2">数据</h2>' +
@@ -2419,7 +3190,23 @@ b { font-weight: 600; }
     if (act === 'setup-sorcg') { ui.setup.roleOpts.sorcGood = !ui.setup.roleOpts.sorcGood; render(); return; }
     if (act === 'setup-sorce') { ui.setup.roleOpts.sorcEvil = !ui.setup.roleOpts.sorcEvil; render(); return; }
     if (act === 'setup-lancelot') { ui.setup.roleOpts.lancelot = !ui.setup.roleOpts.lancelot; render(); return; }
+    if (act === 'setup-seen' || act === 'setup-team') {
+      var arrS = act === 'setup-team' ? ui.setup.myTeam : ui.setup.mySeen;
+      var idS = t.dataset.id;
+      var iS = arrS.indexOf(idS);
+      if (iS >= 0) arrS.splice(iS, 1);
+      else {
+        if (ui.setup.myRole === 'percival' && arrS.length >= 2) arrS.shift();
+        arrS.push(idS);
+      }
+      render();
+      return;
+    }
     if (act === 'start') {
+      if (ui.setup.myRole && !ui.setup.selfId) { toast('先在「我是谁」里选上你的位置'); return; }
+      if (ui.setup.myRole === 'percival' && ui.setup.mySeen.length && ui.setup.mySeen.length !== 2) {
+        toast('派西维尔要正好选 2 个人'); return;
+      }
       var names = [];
       for (var i = 0; i < ui.setup.count; i++) {
         var nm = (ui.setup.names[i] || '').trim();
@@ -2427,6 +3214,11 @@ b { font-weight: 600; }
       }
       var ng = E.defaultGame(ui.setup.count, names, ui.setup.roleOpts);
       ng.selfId = ui.setup.selfId || null;
+      if (ui.setup.myRole) {
+        ng.myRole = ui.setup.myRole;
+        ng.mySeen = ui.setup.mySeen.slice();
+        ng.myTeam = ui.setup.myTeam.slice();
+      }
       ng.name = '对局 ' + new Date().toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       store.games.unshift(ng);
       store.activeId = ng.id;
@@ -2588,7 +3380,6 @@ b { font-weight: 600; }
     }
     if (act === 'copy-prompt') { copyText(ui.promptText || ''); return; }
 
-    // ---- 设置 ----
     if (act === 'set-sorcg' || act === 'set-sorce' || act === 'set-lancelot') {
       var ro = roleOptsOf(g);
       if (act === 'set-sorcg') ro.sorcGood = !ro.sorcGood;
@@ -2600,6 +3391,17 @@ b { font-weight: 600; }
       render();
       toast('角色配置已更新');
       return;
+    }
+    if (act === 'set-seen' || act === 'set-team') {
+      var arrG = act === 'set-team' ? (g.myTeam = g.myTeam || []) : (g.mySeen = g.mySeen || []);
+      var idG = t.dataset.id;
+      var iG = arrG.indexOf(idG);
+      if (iG >= 0) arrG.splice(iG, 1);
+      else {
+        if (g.myRole === 'percival' && arrG.length >= 2) arrG.shift();
+        arrG.push(idG);
+      }
+      saveStore(); render(); return;
     }
     if (act === 'export') {
       var blob = new Blob([JSON.stringify(g, null, 2)], { type: 'application/json' });
@@ -2680,7 +3482,20 @@ b { font-weight: 600; }
     if (!t.dataset || !t.dataset.act) return;
     var act = t.dataset.act;
     var g = currentGame();
-    if (act === 'setup-self') { ui.setup.selfId = t.value || null; return; }
+    if (act === 'setup-self') { ui.setup.selfId = t.value || null; render(); return; }
+    if (act === 'setup-role') {
+      ui.setup.myRole = t.value || null;
+      ui.setup.mySeen = [];
+      ui.setup.myTeam = [];
+      render();
+      return;
+    }
+    if (act === 'set-role') {
+      if (!g) return;
+      g.myRole = t.value || null;
+      g.mySeen = []; g.myTeam = [];
+      saveStore(); render(); return;
+    }
     if (act === 'sp-claim') {
       ui.speech.claim = t.value;
       ui.speech.targets = [];
