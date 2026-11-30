@@ -67,6 +67,10 @@
   }
   function names(g, ids) { return (ids || []).map(function (id) { return nameOf(g, id); }).join('、'); }
   function clamp01(x) { return Math.max(0, Math.min(1, x || 0)); }
+  // 玩家名字 + 「我」标记，方便现场快速定位自己
+  function chipName(g, p) {
+    return esc(p.name) + (g.selfId === p.id ? '<i class="me-mark">我</i>' : '');
+  }
 
   function scoreOf(g) {
     var good = 0, evil = 0;
@@ -272,10 +276,13 @@
       history = '<section class="card"><h2 class="h2">历史对局</h2><div class="list">' +
         store.games.map(function (g) {
           var done = (g.missions || []).length;
-          return '<button class="list-item" data-act="open-game" data-id="' + g.id + '">' +
-            '<span>' + esc(g.name || ('对局 ' + new Date(g.createdAt).toLocaleDateString())) + '</span>' +
-            '<span class="muted">' + g.playerCount + ' 人 · ' + done + ' 轮</span>' +
-            '</button>';
+          return '<div class="list-row">' +
+            '<button class="list-item" data-act="open-game" data-id="' + g.id + '">' +
+              '<span>' + esc(g.name || ('对局 ' + new Date(g.createdAt).toLocaleDateString())) + '</span>' +
+              '<span class="muted">' + g.playerCount + ' 人 · ' + done + ' 轮</span>' +
+            '</button>' +
+            '<button class="list-del" data-act="del-game" data-id="' + g.id + '">✕</button>' +
+          '</div>';
         }).join('') + '</div></section>';
     }
 
@@ -338,26 +345,58 @@
 
     if (d.step === 'team') {
       var attempts = (d.attempts || []).length;
+      var pickHint = '';
+      try {
+        var resT = analyzeCached(g);
+        var CT = window.AvalonCoach;
+        if (resT && resT.ok && CT) {
+          var ct = CT.build(g, resT);
+          // 只有推荐阵容刚好符合人数、且不与已知坏人冲突时才提供一键选队
+          if (ct && ct.ok && ct.team && ct.team.ids.length === size && !ct.teamDanger) {
+            pickHint = '<div class="vote-hint"><div class="vh-t">教练推荐</div>' +
+              '<div class="vh-rec">' + ct.team.ids.map(function (id) {
+                return '<span class="mini-chip">' + esc(nameOf(g, id)) + '</span>';
+              }).join('') + '</div>' +
+              '<div class="vh-why">' + esc(ct.team.why) + '</div></div>' +
+              '<button class="btn ghost" data-act="apply-team">按建议一键选队</button>';
+          }
+        }
+      } catch (e) { /* 推荐只是辅助 */ }
       html += '<section class="card">' +
         '<div class="row-between"><h2 class="h2">第 ' + idx + ' 轮 · 组队</h2>' +
         '<span class="tag">需要 ' + size + ' 人' + (fails > 1 ? ' · 双失败' : '') + '</span></div>' +
         (attempts ? '<p class="warn">已有 ' + attempts + ' 次提案被否决' + (attempts >= 4 ? '，再否决一次本轮直接判负！' : '') + '</p>' : '') +
         '<div class="chips">' + g.players.map(function (p) {
           var on = d.team.indexOf(p.id) >= 0;
-          return '<button class="chip' + (on ? ' on' : '') + '" data-act="toggle-team" data-id="' + p.id + '">' + esc(p.name) + '</button>';
+          return '<button class="chip' + (on ? ' on' : '') + '" data-act="toggle-team" data-id="' + p.id + '">' + chipName(g, p) + '</button>';
         }).join('') + '</div>' +
         '<div class="hint">已选 <b>' + d.team.length + '</b> / ' + size + ' 人</div>' +
+        pickHint +
         '<button class="btn primary" data-act="to-votes" ' + (d.team.length !== size ? 'disabled' : '') + '>下一步：记录投票</button>' +
         '</section>';
     } else if (d.step === 'votes') {
+      var voteHint = '';
+      try {
+        var resV = analyzeCached(g);
+        var CV = window.AvalonCoach;
+        if (resV && resV.ok && CV) {
+          var cv = CV.build(g, resV);
+          if (cv && cv.ok && cv.hasRole && cv.vote) {
+            voteHint = '<div class="vote-hint"><div class="vh-t">教练建议</div>' +
+              '<div class="vh-rec">' + esc(cv.vote.rec) + '</div>' +
+              '<div class="vh-why">' + esc(cv.vote.why) + '</div></div>';
+          }
+        }
+      } catch (e) { /* 建议只是辅助，出错不影响记录 */ }
       html += '<section class="card">' +
         '<div class="row-between"><h2 class="h2">投票</h2><span class="tag">' + esc(names(g, d.team)) + '</span></div>' +
+        voteHint +
         '<p class="hint">记不清就留「未投」，不影响其他票的推算。</p>' +
         '<div class="votes">' + g.players.map(function (p) {
           var v = d.votes[p.id] || '';
           var cls = d.team.indexOf(p.id) >= 0 ? ' in-team' : '';
           return '<div class="vote-row' + cls + '">' +
-            '<span class="vote-name">' + esc(p.name) + '</span>' +
+            '<span class="vote-name">' + chipName(g, p) + '</span>' +
             '<div class="seg">' +
               '<button class="seg-btn' + (v === 'yes' ? ' on yes' : '') + '" data-act="vote" data-id="' + p.id + '" data-v="yes">赞成</button>' +
               '<button class="seg-btn' + (v === 'no' ? ' on no' : '') + '" data-act="vote" data-id="' + p.id + '" data-v="no">反对</button>' +
@@ -460,10 +499,18 @@
     var targets = '<div class="field"><label>' + targetLabel + '</label><div class="chips small">' +
       g.players.filter(function (p) { return p.id !== s.speaker || s.kind === 'info'; }).map(function (p) {
         var on = s.targets.indexOf(p.id) >= 0;
-        return '<button class="chip' + (on ? ' on' : '') + '" data-act="sp-target" data-id="' + p.id + '">' + esc(p.name) + '</button>';
+        return '<button class="chip' + (on ? ' on' : '') + '" data-act="sp-target" data-id="' + p.id + '">' + chipName(g, p) + '</button>';
       }).join('') + '</div></div>';
 
-    var timeline = g.speeches.slice().reverse().map(function (x) {
+    // 发言按轮次分组展示，一局打久了也好翻；最新的在最上面
+    var timeline = '';
+    var lastRound = null;
+    g.speeches.slice().reverse().forEach(function (x) {
+      var r = x.round || '?';
+      if (r !== lastRound) {
+        timeline += '<li class="sp-round-head">第 ' + r + ' 轮</li>';
+        lastRound = r;
+      }
       var kindLabel = { accuse: '踩', defend: '保', claim: '声明', info: '信息' }[x.kind] || x.kind;
       var extra = '';
       if (x.kind === 'claim' && x.claim) {
@@ -473,20 +520,19 @@
       } else if (x.targets && x.targets.length) {
         extra = ' → ' + names(g, x.targets);
       }
-      return '<li class="sp-item">' +
-        '<span class="sp-round">R' + (x.round || '?') + '</span>' +
+      timeline += '<li class="sp-item">' +
         '<span class="sp-who">' + esc(nameOf(g, x.speaker)) + '</span>' +
         '<span class="sp-kind ' + x.kind + '">' + kindLabel + '</span>' +
         '<span class="sp-body">' + esc(extra || (x.text ? '' : '—')) + (x.text ? '<span class="sp-text">' + esc(x.text) + '</span>' : '') + '</span>' +
         '<button class="sp-del" data-act="sp-del" data-id="' + x.id + '">✕</button>' +
         '</li>';
-    }).join('');
+    });
 
     return '<section class="card">' +
         '<h2 class="h2">快速记录</h2>' +
         '<div class="field"><label>谁在说</label><div class="chips small">' +
           g.players.map(function (p) {
-            return '<button class="chip' + (s.speaker === p.id ? ' on' : '') + '" data-act="sp-speaker" data-id="' + p.id + '">' + esc(p.name) + '</button>';
+            return '<button class="chip' + (s.speaker === p.id ? ' on' : '') + '" data-act="sp-speaker" data-id="' + p.id + '">' + chipName(g, p) + '</button>';
           }).join('') +
         '</div></div>' +
         '<div class="field"><label>类型</label><div class="chips small">' + kindBtns + '</div></div>' +
@@ -494,7 +540,10 @@
         targets +
         '<div class="field"><label>原话 / 备注（可选）</label>' +
           '<textarea class="ta" data-act="sp-text" rows="2" placeholder="例如：他说「我觉得 3 号刚才那票有问题」">' + esc(ui.speech.text) + '</textarea></div>' +
-        '<button class="btn primary" data-act="sp-save">记下</button>' +
+        '<div class="btn-row">' +
+          '<button class="btn primary" data-act="sp-save">记下</button>' +
+          '<button class="btn" data-act="sp-save-next">记下并换下一位</button>' +
+        '</div>' +
       '</section>' +
       '<section class="card"><h2 class="h2">发言时间线</h2>' +
         (g.speeches.length ? '<ul class="sp-list">' + timeline + '</ul>' : '<p class="empty-p">还没有发言记录。</p>') +
@@ -935,11 +984,21 @@
 
   /* ================= 渲染入口 ================= */
 
+  var _lastTab = null;
+  var _lastGame = null;
+
   function render() {
     var g = currentGame();
     var app = document.getElementById('app');
+    // 同页面重绘时保持滚动位置（现场点一下选人/选票，页面不能跳回顶部）
+    var keepScroll = (_lastTab === ui.tab) && (_lastGame === (g ? g.id : null));
+    var y = window.scrollY || window.pageYOffset || 0;
+    _lastTab = ui.tab;
+    _lastGame = g ? g.id : null;
+
     if (!g) {
       app.innerHTML = renderSetup() + '<div id="toast" class="toast"></div>';
+      window.scrollTo(0, keepScroll ? y : 0);
       return;
     }
     var body = '';
@@ -955,6 +1014,8 @@
       var el = document.getElementById('toast');
       if (el) { el.textContent = ui.toast; el.classList.add('show'); }
     }
+    // 换页签回到顶部；同页签重绘保持原来的阅读位置
+    window.scrollTo(0, keepScroll ? y : 0);
   }
 
   /* ================= 交互 ================= */
@@ -1070,6 +1131,17 @@
       render();
       return;
     }
+    if (act === 'del-game') {
+      if (!window.confirm('删除这一局的记录？删了就找不回来了。')) return;
+      var delId = t.dataset.id;
+      store.games = store.games.filter(function (x) { return x.id !== delId; });
+      if (store.activeId === delId) store.activeId = null;
+      _cacheKey = null; _cacheRes = null;
+      saveStore();
+      render();
+      toast('已删除');
+      return;
+    }
 
     if (!g) return;
 
@@ -1104,6 +1176,23 @@
       d2.step = 'votes';
       saveStore();
       render();
+      return;
+    }
+    if (act === 'apply-team') {
+      var dz = draft(g);
+      var CA = window.AvalonCoach;
+      if (!CA) return;
+      var ca = CA.build(g, analyzeCached(g));
+      if (!ca || !ca.ok || !ca.team) { toast('暂时没有可用的推荐阵容'); return; }
+      var want = E.missionSize(g.playerCount, g.missions.length + 1);
+      var valid = ca.team.ids.filter(function (id) {
+        return g.players.some(function (p) { return p.id === id; });
+      }).slice(0, want);
+      if (valid.length !== want) { toast('推荐阵容与当前人数不符，请手动选'); return; }
+      dz.team = valid;
+      saveStore();
+      render();
+      toast('已按建议选队，可再手动调整');
       return;
     }
     if (act === 'back-team') {
@@ -1170,7 +1259,7 @@
       render();
       return;
     }
-    if (act === 'sp-save') {
+    if (act === 'sp-save' || act === 'sp-save-next') {
       var sp = ui.speech;
       if (sp.kind === 'claim' && !sp.claim) { toast('先选择要声明的身份'); return; }
       if (sp.kind === 'claim' && sp.claim === 'percival_view' && sp.targets.length !== 2) {
@@ -1191,8 +1280,14 @@
       ui.speech.targets = [];
       ui.speech.text = '';
       if (sp.kind !== 'claim') ui.speech.claim = '';
+      if (act === 'sp-save-next') {
+        // 现场通常按座位顺序发言，记完自动轮到下一位，少点一次
+        var at = -1;
+        for (var q = 0; q < g.players.length; q++) if (g.players[q].id === sp.speaker) at = q;
+        if (at >= 0) ui.speech.speaker = g.players[(at + 1) % g.players.length].id;
+      }
       saveStore();
-      toast('已记录');
+      toast(act === 'sp-save-next' ? '已记录，轮到下一位' : '已记录');
       render();
       return;
     }

@@ -489,3 +489,43 @@ iframe { display: none !important; }
   margin: 14px 0 5px; padding-left: 8px; border-left: 3px solid rgba(227,185,85,0.5);
 }
 .guide-sec:first-child { margin-top: 2px; }
+
+/* ---------- 「我」标记 / 发言分组 / 投票建议 ---------- */
+.me-mark {
+  display: inline-block; margin-left: 5px; padding: 0 5px;
+  font-style: normal; font-size: 9.5px; line-height: 15px;
+  border-radius: 6px; vertical-align: 1px;
+  background: rgba(227, 185, 85, 0.18); color: var(--gold);
+}
+.sp-round-head {
+  list-style: none; padding: 2px 0 0 3px;
+  font-size: 11px; color: #5d6a85; letter-spacing: 0.5px;
+}
+.sp-round-head:not(:first-child) { margin-top: 4px; }
+.btn-row { display: flex; gap: 8px; }
+.btn-row .btn { flex: 1; }
+.vote-hint {
+  margin: 10px 0 6px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(227, 185, 85, 0.09);
+  border: 1px solid rgba(227, 185, 85, 0.26);
+}
+.vh-t { font-size: 11px; color: var(--gold); letter-spacing: 0.5px; margin-bottom: 4px; }
+.vh-rec { font-size: 14.5px; font-weight: 600; line-height: 1.45; }
+.vh-why { font-size: 12px; color: #93a1bd; line-height: 1.55; margin-top: 4px; }
+
+/* ---------- 历史对局列表 ---------- */
+.list { display: grid; gap: 8px; }
+.list-row { display: flex; align-items: stretch; gap: 8px; }
+.list-item {
+  flex: 1; display: flex; justify-content: space-between; align-items: center;
+  gap: 10px; min-width: 0; padding: 12px 14px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(255,255,255,0.04); color: #d5deee; font-size: 14px;
+}
+.list-item > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-item .muted { font-size: 12px; flex: none; }
+.list-del {
+  flex: none; width: 42px; border-radius: 12px;
+  border: 1px solid var(--line); background: rgba(255,95,109,0.08);
+  color: #ff8b93; font-size: 13px;
+}
