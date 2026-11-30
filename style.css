@@ -478,3 +478,7 @@ b { font-weight: 600; }
   background: rgba(74,158,255,0.07); border: 1px solid rgba(74,158,255,0.22);
 }
 .coach-tips .talk-line { color: #b9d4f5; }
+
+/* Netlify 免费版会在页面底部注入一个浮动徽标（position:fixed; z-index 最大），
+   在手机上会盖住底部导航栏。我们的页面本身不用 iframe，这里统一隐藏。*/
+iframe { display: none !important; }
