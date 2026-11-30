@@ -1,9 +1,9 @@
 /* 阿瓦隆分析台 · Service Worker
  * 目的：装到主屏幕后即使没网也能打开。
- * 策略：导航请求「网络优先」；静态资源「先用缓存，后台同时拉新版」（stale-while-revalidate）。
- * 发布新版本时请把 VERSION 加一，这样旧缓存会被自动清掉。
+ * 策略：导航与代码类资源「网络优先」（更新后刷新一次就生效，断网回退缓存）；
+ *       图片之类「先用缓存」。发布新版本时把 VERSION 加一。
  */
-const VERSION = 'avalon-v7';
+const VERSION = 'avalon-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -39,9 +39,29 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
+  const url = new URL(req.url);
+  const sameOrigin = url.origin === self.location.origin;
+  const isCode = /\.(js|css|webmanifest)$/.test(url.pathname);
+
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
+    );
+    return;
+  }
+
+  // 代码类资源：先要新的，拿不到再用缓存（避免更新后还在跑旧版本）
+  if (sameOrigin && isCode) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
     );
     return;
   }

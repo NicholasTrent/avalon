@@ -7,6 +7,8 @@
 
   var E = window.AvalonEngine;
   var KEY = 'avalon.analyst.v1';
+  // 与 sw.js 的 VERSION 同步递增
+  var APP_VERSION = 'V8';
 
   /* ================= 状态 ================= */
 
@@ -971,6 +973,7 @@
         '<button class="btn" data-act="import">导入 JSON</button>' +
         '<button class="btn danger" data-act="new-game">开新的一局</button>' +
         '<button class="btn ghost" data-act="reset-all">清空全部数据</button>' +
+        '<p class="hint">当前版本 ' + APP_VERSION + ' · 如果界面跟预期不一样，下拉刷新一次即可。</p>' +
       '</section>' +
       '<section class="card tip-card">' +
         '<h2 class="h2">玩法建议</h2>' +
