@@ -8,7 +8,7 @@
   var E = window.AvalonEngine;
   var KEY = 'avalon.analyst.v1';
   // 与 sw.js 的 VERSION 同步递增
-  var APP_VERSION = 'V8';
+  var APP_VERSION = 'V9';
 
   /* ================= 状态 ================= */
 
@@ -29,17 +29,40 @@
       if (raw) {
         var s = JSON.parse(raw);
         if (s && Array.isArray(s.games)) {
-          // 旧存档迁移：补上 roles
-          s.games.forEach(function (g) {
-            if (!g.roles) g.roles = E.buildRoles(g.playerCount, {});
-            if (g.lancelotSwapRound === undefined) g.lancelotSwapRound = null;
-            if (g.sorcUses == null) g.sorcUses = 99;
-          });
+          // 旧存档迁移：补齐缺失字段
+          s.games = s.games.map(normalizeGame).filter(Boolean);
+          if (s.activeId && !s.games.some(function (g) { return g.id === s.activeId; })) s.activeId = null;
           return s;
         }
       }
     } catch (e) { /* ignore */ }
     return { games: [], activeId: null };
+  }
+
+  // 把任意来源（旧存档 / 导入的 JSON）整理成引擎能吃的结构
+  function normalizeGame(g) {
+    if (!g || typeof g !== 'object' || !Array.isArray(g.players) || g.players.length < 5) return null;
+    g.playerCount = g.players.length;
+    g.players.forEach(function (p, i) {
+      if (!p || typeof p !== 'object') p = g.players[i] = {};
+      if (!p.id) p.id = 'p' + (i + 1);
+      if (!p.name) p.name = '玩家' + (i + 1);
+    });
+    if (!g.roles) g.roles = E.buildRoles(g.playerCount, {});
+    var roleSum = 0;
+    Object.keys(g.roles).forEach(function (k) { roleSum += g.roles[k] || 0; });
+    if (roleSum !== g.playerCount) g.roles = E.buildRoles(g.playerCount, {});
+    if (g.sorcUses == null) g.sorcUses = 99;
+    if (g.lancelotSwapRound === undefined) g.lancelotSwapRound = null;
+    if (!Array.isArray(g.missions)) g.missions = [];
+    if (!Array.isArray(g.speeches)) g.speeches = [];
+    if (!g.revealed || typeof g.revealed !== 'object') g.revealed = {};
+    if (!g.draft || typeof g.draft !== 'object') g.draft = { step: 'team', team: [], votes: {}, attempts: [] };
+    if (!Array.isArray(g.mySeen)) g.mySeen = [];
+    if (!Array.isArray(g.myTeam)) g.myTeam = [];
+    if (!g.id) g.id = uid('g');
+    if (!g.createdAt) g.createdAt = new Date().toISOString();
+    return g;
   }
 
   function saveStore() {
@@ -278,10 +301,12 @@
       history = '<section class="card"><h2 class="h2">历史对局</h2><div class="list">' +
         store.games.map(function (g) {
           var done = (g.missions || []).length;
+          var sc = scoreOf(g);
+          var scoreTxt = sc.good >= 3 ? '好人胜' : (sc.evil >= 3 ? '坏人胜' : sc.good + ' : ' + sc.evil);
           return '<div class="list-row">' +
             '<button class="list-item" data-act="open-game" data-id="' + g.id + '">' +
               '<span>' + esc(g.name || ('对局 ' + new Date(g.createdAt).toLocaleDateString())) + '</span>' +
-              '<span class="muted">' + g.playerCount + ' 人 · ' + done + ' 轮</span>' +
+              '<span class="muted">' + g.playerCount + ' 人 · ' + done + ' 轮 · ' + scoreTxt + '</span>' +
             '</button>' +
             '<button class="list-del" data-act="del-game" data-id="' + g.id + '">✕</button>' +
           '</div>';
@@ -383,7 +408,7 @@
         var CV = window.AvalonCoach;
         if (resV && resV.ok && CV) {
           var cv = CV.build(g, resV);
-          if (cv && cv.ok && cv.hasRole && cv.vote) {
+          if (cv && cv.ok && cv.vote) {
             voteHint = '<div class="vote-hint"><div class="vh-t">教练建议</div>' +
               '<div class="vh-rec">' + esc(cv.vote.rec) + '</div>' +
               '<div class="vh-why">' + esc(cv.vote.why) + '</div></div>';
@@ -532,6 +557,7 @@
 
     return '<section class="card">' +
         '<h2 class="h2">快速记录</h2>' +
+        '<p class="hint">记「谁踩谁 / 谁保谁」会直接参与推断：被多人踩的人嫌疑上升，被保的人下降。</p>' +
         '<div class="field"><label>谁在说</label><div class="chips small">' +
           g.players.map(function (p) {
             return '<button class="chip' + (s.speaker === p.id ? ' on' : '') + '" data-act="sp-speaker" data-id="' + p.id + '">' + chipName(g, p) + '</button>';
@@ -735,7 +761,8 @@
         (c.targets && c.targets.length ? '：' + esc(names(g, c.targets)) : '') + '</div>');
     });
     if (accLines.length) {
-      html += '<section class="card"><h2 class="h2">发言线索</h2>' + accLines.join('') + '</section>';
+      html += '<section class="card"><h2 class="h2">发言线索</h2>' + accLines.join('') +
+        '<p class="hint">这些踩 / 保已经计入上面的概率：被多人踩的人嫌疑上升，被保的人下降。</p></section>';
     }
 
     // 矛盾
@@ -916,7 +943,7 @@
         '<input class="seat-input" data-act="rename" data-id="' + p.id + '" value="' + esc(p.name) + '" maxlength="8" />' +
         '<select class="mini-select" data-act="reveal" data-id="' + p.id + '">' +
           roleOpts.map(function (o) {
-            return '<option value="' + o[0] + '"' + ((g.revealed[p.id] || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+            return '<option value="' + o[0] + '"' + (((g.revealed || {})[p.id] || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
           }).join('') +
         '</select>' +
         '</div>';
@@ -953,8 +980,8 @@
           E.roleSummary(g.roles) + '<br><b>好人 ' + sc.good + ' · 坏人 ' + sc.evil + '</b>' +
           (sc.good + sc.evil !== g.playerCount ? ' <span class="text-evil">（与人数不符）</span>' : '') +
         '</div>' +
-        (ro.sorcGood || ro.sorcEvil) ? '<h2 class="h2 mt">术士反转次数</h2><select class="select" data-act="set-sorcuses">' + usesOpts + '</select>' +
-          '<p class="hint">这个设置直接决定推断精度：限定 1 次时，一次异常结果只能解释一次；不限次数则几乎所有结果都能被“反转”解释，结论会明显变弱。</p>' : '' +
+        ((ro.sorcGood || ro.sorcEvil) ? '<h2 class="h2 mt">术士反转次数</h2><select class="select" data-act="set-sorcuses">' + usesOpts + '</select>' +
+          '<p class="hint">这个设置直接决定推断精度：限定 1 次时，一次异常结果只能解释一次；不限次数则几乎所有结果都能被“反转”解释，结论会明显变弱。</p>' : '') +
         (ro.lancelot ? '<h2 class="h2 mt">兰斯洛特互换</h2><select class="select" data-act="set-swap">' + swapOpts + '</select>' +
           '<p class="hint">互换一旦发生，之后的任务按互换后的阵营推算；之前“洗干净”的人会重新变得可疑。</p>' : '') +
         '<p class="hint">中途改配置只影响推断，不会删掉已记的任务。</p>' +
@@ -970,6 +997,7 @@
       '<section class="card">' +
         '<h2 class="h2">数据</h2>' +
         '<button class="btn" data-act="export">导出本局 JSON</button>' +
+        '<button class="btn" data-act="export-all">导出全部对局（备份）</button>' +
         '<button class="btn" data-act="import">导入 JSON</button>' +
         '<button class="btn danger" data-act="new-game">开新的一局</button>' +
         '<button class="btn ghost" data-act="reset-all">清空全部数据</button>' +
@@ -1355,6 +1383,26 @@
       toast('已导出');
       return;
     }
+    if (act === 'export-all') {
+      // 数据只存在这台手机上，提供整包备份
+      var payload = {
+        app: 'avalon', schema: 1, exportedAt: new Date().toISOString(),
+        games: store.games,
+      };
+      var b2 = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      var u2 = URL.createObjectURL(b2);
+      var a2 = document.createElement('a');
+      var d2 = new Date();
+      var stamp = d2.getFullYear() + String(d2.getMonth() + 1).padStart(2, '0') + String(d2.getDate()).padStart(2, '0');
+      a2.href = u2;
+      a2.download = 'avalon-backup-' + stamp + '.json';
+      document.body.appendChild(a2);
+      a2.click();
+      document.body.removeChild(a2);
+      setTimeout(function () { URL.revokeObjectURL(u2); }, 1000);
+      toast('已导出 ' + store.games.length + ' 局');
+      return;
+    }
     if (act === 'import') {
       var inp = document.createElement('input');
       inp.type = 'file';
@@ -1366,13 +1414,23 @@
         rd.onload = function () {
           try {
             var o = JSON.parse(String(rd.result));
-            if (!o || !Array.isArray(o.players)) throw new Error('bad');
-            o.id = o.id || ('g' + Date.now().toString(36));
-            store.games.unshift(o);
-            store.activeId = o.id;
+            // 兼容：单局对象 / 整包 {games:[...]} / 数组
+            var list = Array.isArray(o) ? o : (o && Array.isArray(o.games) ? o.games : (o && Array.isArray(o.players) ? [o] : null));
+            if (!list) throw new Error('bad');
+            var added = 0;
+            list.forEach(function (x) {
+              var ng = normalizeGame(x);
+              if (!ng) return;
+              if (store.games.some(function (y) { return y.id === ng.id; })) ng.id = uid('g');
+              store.games.unshift(ng);
+              added++;
+            });
+            if (!added) throw new Error('bad');
+            store.activeId = store.games[0].id;
+            _cacheKey = null; _cacheRes = null;
             saveStore();
             render();
-            toast('导入成功');
+            toast('导入 ' + added + ' 局');
           } catch (err) { toast('文件格式不对'); }
         };
         rd.readAsText(f);
@@ -1451,7 +1509,11 @@
       g.sorcUses = parseInt(t.value, 10) === 1 ? 1 : 99;
       saveStore(); render(); return;
     }
-    if (act === 'reveal') { g.revealed[t.dataset.id] = t.value || ''; saveStore(); return; }
+    if (act === 'reveal') {
+      if (!g.revealed) g.revealed = {};
+      g.revealed[t.dataset.id] = t.value || '';
+      saveStore(); return;
+    }
   });
 
   /* ================= 启动 ================= */

@@ -350,6 +350,45 @@
       if (maskOf[pid]) claimList.push({ mask: maskOf[pid], claim: c.claim });
     }
 
+    /* ---- 发言（踩/保）----
+     * 阿瓦隆里“谁踩谁”是很强的信号。这里不假设“好人一定踩得准”，
+     * 只用一个最稳的结构假设：
+     *   · 踩人更多发生在对立阵营之间（自己人之间踩得少）
+     *   · 保人更多发生在同一阵营之间
+     * 至于“被踩的人到底是好是坏”，由阵营人数比例自动决定：
+     * 坏人是少数派，所以好人踩到坏人的绝对数量更多 → 被多人踩的人嫌疑上升。
+     * 权重 speechWeight 控制强度（0 = 完全不使用）。
+     * 自己说的话不作为证据：自己站哪边是已知的，用自己发言推别人会循环论证。
+     */
+    const SPEECH_ACC = [0.5, 1.0, 1.0, 0.5]; // [说话人好/目标好, 好/坏, 坏/好, 坏/坏] —— 相对倾向，不是概率
+    const SPEECH_DEF = [1.6, 1.0, 1.0, 1.6];
+    const speechPairs = [];
+    {
+      const seenPair = {};
+      for (const s of (game.speeches || [])) {
+        if (!s || (s.kind !== 'accuse' && s.kind !== 'defend')) continue;
+        const sm = maskOf[s.speaker];
+        if (!sm) continue;
+        if (game.selfId && s.speaker === game.selfId) continue;
+        for (const t of (s.targets || [])) {
+          if (t === s.speaker) continue;
+          if (game.selfId && t === game.selfId) continue;
+          const tm = maskOf[t];
+          if (!tm || tm === sm) continue;
+          const key = s.kind + ':' + s.speaker + ':' + t;
+          if (seenPair[key]) continue;   // 同一对人重复踩/保只算一次
+          seenPair[key] = 1;
+          speechPairs.push({ sm, tm, accuse: s.kind === 'accuse', round: s.round || 1 });
+        }
+      }
+    }
+    const speechWeight = opts.speechWeight == null ? 1 : Math.max(0, opts.speechWeight);
+    const ACC_TAB = Array.isArray(opts.speechAcc) ? opts.speechAcc : SPEECH_ACC;
+    const DEF_TAB = Array.isArray(opts.speechDef) ? opts.speechDef : SPEECH_DEF;
+    const LOG_ACC = speechWeight > 0 ? ACC_TAB.map(p => Math.log(p) * speechWeight) : null;
+    const LOG_DEF = speechWeight > 0 ? DEF_TAB.map(p => Math.log(p) * speechWeight) : null;
+    const nSpeech = speechWeight > 0 ? speechPairs.length : 0;
+
     const selfMask = (game.selfId && maskOf[game.selfId]) ? maskOf[game.selfId] : 0;
 
     /* ---- 我的身份与视野（玩家自己知道的信息，作为硬约束） ---- */
@@ -584,6 +623,13 @@
 
                 for (let i = 0; i < nClaim; i++) {
                   ll += (claimList[i].mask & evil0) ? claimEvil[i] : claimGood[i];
+                }
+
+                for (let i = 0; i < nSpeech; i++) {
+                  const sp = speechPairs[i];
+                  const em = (swapRound !== null && sp.round > swapRound) ? evilAfter : evil0;
+                  const idx = ((sp.sm & em) ? 2 : 0) + ((sp.tm & em) ? 1 : 0);
+                  ll += sp.accuse ? LOG_ACC[idx] : LOG_DEF[idx];
                 }
 
                 const evilNext = (swapRound !== null && nextIndex > swapRound) ? evilAfter : evil0;
@@ -893,8 +939,8 @@
     let advice = null;
     const voteCoverage = votes.length / Math.max(1, completed.length * n);
     if (!completed.length) advice = '先记完第 1 轮（谁上车 + 每人票 + 结果），信息量最大。';
-    else if (voteCoverage < 0.6) advice = '票还没记全：把每轮每个人的赞成/反对都补上，比记发言更有用。';
-    else if (!(game.speeches || []).length) advice = '一条发言都没记：谁踩谁保，往往能解释"为什么这票会这么投"。';
+    else if (voteCoverage < 0.6) advice = '票还没记全：把每轮每个人的赞成/反对都补上。票型仍是最硬的证据，补齐之后再靠发言微调。';
+    else if (!(game.speeches || []).length) advice = '一条发言都没记：谁踩谁保已经能参与推断了，记两三条会更准。';
     else if (confidence === 'low') advice = '信息还不足以拉开差距，再看一轮。';
 
     return {

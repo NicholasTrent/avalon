@@ -3,7 +3,7 @@
  * 策略：导航与代码类资源「网络优先」（更新后刷新一次就生效，断网回退缓存）；
  *       图片之类「先用缓存」。发布新版本时把 VERSION 加一。
  */
-const VERSION = 'avalon-v8';
+const VERSION = 'avalon-v9';
 const ASSETS = [
   './',
   './index.html',

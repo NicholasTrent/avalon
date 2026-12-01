@@ -164,25 +164,66 @@ function simulateGame(board, rng) {
   }
 
   function saySomething(round) {
-    if (rng() > 0.55) return;
-    const speaker = ids[Math.floor(rng() * n)];
-    const r = rng();
-    if (r < 0.35) {
-      // 指认表内最可疑的人
-      const cand = ids.filter(id => id !== speaker).sort((a, b) => trust[a] - trust[b]);
-      if (cand.length) {
-        speeches.push({ id: 's' + speeches.length, speaker, kind: 'accuse', targets: [cand[0]], claim: '', text: '', round });
-        trust[cand[0]] = clamp(trust[cand[0]] - 0.08, 0, 1);
+    const evilNow = id => side[id] === 'evil';
+    // 每轮 0~2 条发言，贴近现场实际记录密度
+    const times = rng() < 0.28 ? 0 : (rng() < 0.72 ? 1 : 2);
+    const last = missions[missions.length - 1];
+    const lastTeam = (last && last.outcome === 'fail' && last.attempts.length)
+      ? (last.attempts[last.attempts.length - 1].team || []) : [];
+
+    for (let k = 0; k < times; k++) {
+      const speaker = ids[Math.floor(rng() * n)];
+      const sEvil = evilNow(speaker);
+      const isMerlin = speaker === merlin;
+      const isPercival = roleOf[speaker] === 'percival';
+      const r = rng();
+
+      if (r < 0.70) {
+        let pool;
+        if (isMerlin) {
+          // 梅林知道除莫德雷德外的坏人：一半时候直接踩，一半时候装普通人
+          const known = ids.filter(id => id !== speaker && evilNow(id) && roleOf[id] !== 'mordred');
+          pool = (known.length && rng() < 0.55) ? known.slice() : ids.filter(id => id !== speaker);
+          pool.sort((a, b) => (evilNow(b) ? 1 : 0) - (evilNow(a) ? 1 : 0) + (rng() - 0.5) * 0.4);
+        } else if (sEvil) {
+          // 坏人踩好人（优先踩"看起来干净"的），偶尔踩队友做戏
+          const goodOnes = ids.filter(id => id !== speaker && !evilNow(id));
+          const mates = ids.filter(id => id !== speaker && evilNow(id));
+          pool = (mates.length && rng() < 0.1) ? mates.slice() : goodOnes.slice();
+          if (!pool.length) pool = ids.filter(id => id !== speaker);
+          pool.sort((a, b) => (trust[b] - trust[a]) + (rng() - 0.5) * 0.3);
+        } else {
+          // 好人踩上轮失败队里的人，没有就按"最不信任"来
+          const sus = lastTeam.filter(id => id !== speaker);
+          pool = (sus.length && rng() < 0.65) ? sus.slice() : ids.filter(id => id !== speaker);
+          pool.sort((a, b) => (trust[a] - trust[b]) + (rng() - 0.5) * 0.5);
+        }
+        const target = pool[0];
+        if (target) {
+          speeches.push({ id: 's' + speeches.length, speaker, kind: 'accuse', targets: [target], claim: '', text: '', round });
+          trust[target] = clamp(trust[target] - 0.08, 0, 1);
+        }
+      } else if (r < 0.90) {
+        let pool;
+        if (isPercival) {
+          // 派西维尔会保他看到的两个人之一（他不知道谁真）
+          const two = [merlin, ids.find(id => roleOf[id] === 'morgana')].filter(Boolean).filter(id => id !== speaker);
+          pool = two.length ? two : ids.filter(id => id !== speaker);
+        } else if (sEvil) {
+          const mates = ids.filter(id => id !== speaker && evilNow(id));
+          pool = (mates.length && rng() < 0.6) ? mates.slice() : ids.filter(id => id !== speaker);
+        } else {
+          pool = ids.filter(id => id !== speaker).sort((a, b) => trust[b] - trust[a]);
+        }
+        const target = pool[Math.floor(rng() * pool.length)];
+        if (target) {
+          speeches.push({ id: 's' + speeches.length, speaker, kind: 'defend', targets: [target], claim: '', text: '', round });
+        }
+      } else {
+        // 有人跳身份（含坏人假冒）
+        const role = rng() < 0.6 ? 'merlin' : 'percival';
+        speeches.push({ id: 's' + speeches.length, speaker, kind: 'claim', targets: [], claim: role, text: '', round });
       }
-    } else if (r < 0.55) {
-      const cand = ids.filter(id => id !== speaker).sort((a, b) => trust[b] - trust[a]);
-      if (cand.length) {
-        speeches.push({ id: 's' + speeches.length, speaker, kind: 'defend', targets: [cand[0]], claim: '', text: '', round });
-      }
-    } else if (r < 0.62) {
-      // 有人跳身份（含坏人假冒）
-      const role = rng() < 0.6 ? 'merlin' : 'percival';
-      speeches.push({ id: 's' + speeches.length, speaker, kind: 'claim', targets: [], claim: role, text: '', round });
     }
   }
 
@@ -283,8 +324,9 @@ function evaluate(game, truth, res) {
   };
 }
 
-function runBoard(board, games, seed) {
+function runBoard(board, games, seed, analyzeOpts) {
   const rng = mulberry32(seed);
+  const opts = Object.assign({ selfKnownGood: false }, analyzeOpts || {});
   const acc = { hit: 0, perfect: 0, first: 0, brier: 0, pTop: 0, pTrue: 0, pFalse: 0, ms: 0, rounds: 0 };
   const byPhase = { 1: [], 2: [], 3: [], 4: [] };
   let ok = 0;
@@ -292,7 +334,7 @@ function runBoard(board, games, seed) {
   for (let g = 0; g < games; g++) {
     const { game, truth } = simulateGame(board, rng);
     const t0 = Date.now();
-    const res = E.analyze(game, { selfKnownGood: false });
+    const res = E.analyze(game, opts);
     acc.ms += Date.now() - t0;
     if (!res.ok) continue;
     ok++;
@@ -305,7 +347,7 @@ function runBoard(board, games, seed) {
     for (let cut = 1; cut <= 3; cut++) {
       if (game.missions.length < cut) break;
       const sub = Object.assign({}, game, { missions: game.missions.slice(0, cut) });
-      const r2 = evaluate(game, truth, E.analyze(sub, { selfKnownGood: false, variants: false }));
+      const r2 = evaluate(game, truth, E.analyze(sub, Object.assign({}, opts, { variants: false })));
       byPhase[cut].push(r2.hitRate);
     }
   }
@@ -325,14 +367,24 @@ function runBoard(board, games, seed) {
 
 function main() {
   const N_GAMES = parseInt(process.argv[2] || '120', 10);
+  const SPW = process.env.SPW != null ? parseFloat(process.env.SPW) : 1;
+  const SACC = process.env.SACC ? process.env.SACC.split(',').map(Number) : null;
+  const SDEF = process.env.SDEF ? process.env.SDEF.split(',').map(Number) : null;
+  function analyzeOpts() {
+    const o = { speechWeight: SPW };
+    if (SACC) o.speechAcc = SACC;
+    if (SDEF) o.speechDef = SDEF;
+    return o;
+  }
   const pct = x => (x * 100).toFixed(1) + '%';
 
-  console.log('阿瓦隆引擎 · 实测（' + N_GAMES + ' 局/板子）');
+  console.log('阿瓦隆引擎 · 实测（' + N_GAMES + ' 局/板子，发言权重 ' + SPW +
+    (SACC ? '，踩人表 ' + SACC.join('/') : '') + (SDEF ? '，保人表 ' + SDEF.join('/') : '') + '）');
   console.log('说明：模拟器按"人的常识打法"生成记录，不使用引擎的似然参数；随机猜的命中率基线 = 坏人数/人数 = 40%\n');
 
   const rows = [];
   BOARDS.forEach((b, i) => {
-    const r = runBoard(b, N_GAMES, 12345 + i * 777);
+    const r = runBoard(b, N_GAMES, 12345 + i * 777, analyzeOpts());
     rows.push({ b, r });
     console.log('【' + b.key + '】' + b.name);
     console.log('  top4 命中率   ' + pct(r.hit) + '   （随机基线 40%）');

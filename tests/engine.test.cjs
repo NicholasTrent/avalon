@@ -266,4 +266,46 @@ test('性能：最重配置（10 人 + 术士 + 兰斯洛特）', () => {
   console.log('    (10 人 + 术士 + 兰斯洛特: ' + ms + 'ms)');
 });
 
+/* ---------------- 发言证据 ---------------- */
+
+test('发言证据：被多人指认的人嫌疑上升', () => {
+  const g = E.defaultGame(7, null, {});
+  const base = P(E.analyze(g));
+  g.speeches = [
+    { id: 's1', speaker: 'p1', kind: 'accuse', targets: ['p2'], claim: '', text: '', round: 1 },
+    { id: 's2', speaker: 'p3', kind: 'accuse', targets: ['p2'], claim: '', text: '', round: 1 },
+    { id: 's3', speaker: 'p5', kind: 'accuse', targets: ['p2'], claim: '', text: '', round: 1 },
+  ];
+  const after = P(E.analyze(g));
+  const top = E.analyze(g).evilRank[0];
+  assert.ok(after.p2 > base.p2 + 0.02, '被踩后嫌疑应上升：' + base.p2.toFixed(3) + ' → ' + after.p2.toFixed(3));
+  assert.strictEqual(top.id, 'p2', '头号嫌疑人应是被踩的人');
+});
+test('发言证据：保人会降低嫌疑，且权重 0 时完全忽略', () => {
+  const g = E.defaultGame(7, null, {});
+  g.speeches = [
+    { id: 's1', speaker: 'p1', kind: 'defend', targets: ['p2'], claim: '', text: '', round: 1 },
+    { id: 's2', speaker: 'p3', kind: 'defend', targets: ['p2'], claim: '', text: '', round: 1 },
+  ];
+  const on = P(E.analyze(g));
+  const off = P(E.analyze(g, { speechWeight: 0 }));
+  const base = P(E.analyze(Object.assign({}, g, { speeches: [] })));
+  assert.ok(on.p2 < base.p2 - 0.01, '被保后嫌疑应下降');
+  assert.ok(Math.abs(off.p2 - base.p2) < 1e-9, '权重 0 时应与没有发言完全一致');
+});
+
+test('发言证据：自己说的话不作为推断依据', () => {
+  const g = E.defaultGame(7, null, {});
+  g.selfId = 'p1';
+  const base = P(E.analyze(g, { selfKnownGood: true }));
+  g.speeches = [
+    { id: 's1', speaker: 'p1', kind: 'accuse', targets: ['p2'], claim: '', text: '', round: 1 },
+    { id: 's2', speaker: 'p1', kind: 'accuse', targets: ['p3'], claim: '', text: '', round: 1 },
+  ];
+  const after = P(E.analyze(g, { selfKnownGood: true }));
+  Object.keys(base).forEach(id => {
+    assert.ok(Math.abs(after[id] - base[id]) < 1e-9, '自己发言不应改变 ' + id + ' 的结论');
+  });
+});
+
 console.log('\n通过 ' + passed + ' 项' + (process.exitCode ? '，有失败' : '，全部通过'));

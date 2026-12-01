@@ -524,8 +524,15 @@
     const conflicts = computeConflicts(game);
 
     if (!roleKey) {
+      // 没有身份（上帝视角 / 旁观）也给一条通用建议，不然投票页那一栏是空的
+      const bestNoRole = res.suggestions && res.suggestions[0];
       return {
         ok: true, hasRole: false, situation: sit, reads, duos, conflicts,
+        vote: goodVoteAdvice(game, res, sit),
+        team: bestNoRole ? {
+          ids: bestNoRole.team,
+          why: '干净概率 ' + pct(bestNoRole.pClean) + '，预计失败卡 ' + bestNoRole.expFails.toFixed(2) + ' 张',
+        } : null,
         tip: '在「设置 → 我拿到的角色」里选上你的身份，这里就会给出这一把的具体打法。',
       };
     }
